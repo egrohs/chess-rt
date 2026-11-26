@@ -224,6 +224,29 @@ class MovementTests(GameTestCase):
         self.assertEqual(white.hp, white.max_hp)
         self.assertEqual(black.hp, black.max_hp)
 
+    def test_bishops_pass_close_on_distinct_squares(self):
+        first = self.add("B", "white", 2, 2)
+        second = self.add("B", "black", 2, 3)
+        self.assertTrue(self.game.board.move_piece(first, (3, 3)))
+        self.assertTrue(self.game.board.move_piece(second, (3, 2)))
+        for _ in range(25):
+            self.game.update_pieces(.05)
+        self.assertEqual((first.row, first.col), (3, 3))
+        self.assertEqual((second.row, second.col), (3, 2))
+        self.assertFalse(first.is_moving or second.is_moving)
+
+    def test_both_pieces_competing_for_same_square_are_blocked(self):
+        first = self.add("R", "white", 4, 0)
+        second = self.add("R", "black", 4, 2)
+        self.assertTrue(self.game.board.move_piece(first, (4, 1)))
+        self.assertTrue(self.game.board.move_piece(second, (4, 1)))
+        for _ in range(20):
+            self.game.update_pieces(.05)
+        self.assertEqual((first.row, first.col), (4, 0))
+        self.assertEqual((second.row, second.col), (4, 2))
+        self.assertFalse(first.is_moving or second.is_moving)
+        self.assertTrue(first.alive and second.alive)
+
     def test_collision_with_stationary_ally_does_not_deal_damage(self):
         rook = self.add("R", "white", 7, 0)
         self.assertTrue(self.game.board.move_piece(rook, (7, 1)))

@@ -73,19 +73,6 @@ def in_bounds(row, col):
     return 0 <= row < BOARD_SIZE and 0 <= col < BOARD_SIZE
 
 
-def segment_distance_sq(px, py, ax, ay, bx, by):
-    dx, dy = bx - ax, by - ay
-    length_sq = dx * dx + dy * dy
-    if length_sq == 0:
-        return (px - ax) ** 2 + (py - ay) ** 2
-    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length_sq))
-    return (px - (ax + t * dx)) ** 2 + (py - (ay + t * dy)) ** 2
-
-
-def relative_segment_distance_sq(ax, ay, bx, by):
-    return segment_distance_sq(0, 0, ax, ay, bx, by)
-
-
 class Piece:
     def __init__(self, kind, side, row, col):
         self.kind = kind
@@ -93,7 +80,6 @@ class Piece:
         self.row = row
         self.col = col
         self.x, self.y = cell_center(row, col)
-        self.prev_x, self.prev_y = self.x, self.y
         self.dest = None
         self.is_moving = False
         self.speed = 120.0
@@ -428,64 +414,50 @@ class Game:
 
     def kinetic_collisions(self):
         pieces = self.board.living()
-        for index, first in enumerate(pieces):
-            if not first.alive:
-                continue
-            for second in pieces[index + 1:]:
-                if not first.alive or not second.alive:
-                    continue
-                if not (first.is_moving or second.is_moving
-                        or first.landed_this_frame or second.landed_this_frame):
-                    continue
 
-                # Knights are airborne between squares and only collide on landing.
-                if ((first.kind == "N" and first.is_moving and not first.landed_this_frame)
-                        or (second.kind == "N" and second.is_moving and not second.landed_this_frame)):
-                    continue
-                first_lands = first.kind == "N" and first.landed_this_frame
-                second_lands = second.kind == "N" and second.landed_this_frame
-                if first_lands and second_lands:
-                    distance_sq = (first.x - second.x) ** 2 + (first.y - second.y) ** 2
-                elif first_lands:
-                    distance_sq = (segment_distance_sq(first.x, first.y, second.prev_x,
-                                                        second.prev_y, second.x, second.y)
-                                   if second.is_moving else
-                                   (first.x - second.x) ** 2 + (first.y - second.y) ** 2)
-                elif second_lands:
-                    distance_sq = (segment_distance_sq(second.x, second.y, first.prev_x,
-                                                        first.prev_y, first.x, first.y)
-                                   if first.is_moving else
-                                   (first.x - second.x) ** 2 + (first.y - second.y) ** 2)
-                elif first.is_moving and second.is_moving:
-                    distance_sq = relative_segment_distance_sq(
-                        first.prev_x - second.prev_x, first.prev_y - second.prev_y,
-                        first.x - second.x, first.y - second.y)
-                elif first.is_moving:
-                    distance_sq = segment_distance_sq(
-                        second.x, second.y, first.prev_x, first.prev_y, first.x, first.y)
-                else:
-                    distance_sq = segment_distance_sq(
-                        first.x, first.y, second.prev_x, second.prev_y, second.x, second.y)
-                collision_radius = first.radius + second.radius
-                if distance_sq > collision_radius * collision_radius:
-                    continue
+        def square(piece):
+            return (int((piece.y - BOARD_Y) // CELL),
+                    int((piece.x - BOARD_X) // CELL))
 
-                if (first.side == second.side and first.move_group is not None
-                        and first.move_group is second.move_group):
-                    continue
-                # Collisions block movement instead of dealing damage or eliminating pieces.
-                for piece in (first, second):
-                    if piece.is_moving:
-                        piece.x, piece.y = cell_center(piece.row, piece.col)
-                        piece.dest = None
-                        piece.is_moving = False
-                        piece.automatic_move = False
+        def blocked_mover(piece, piece_square, other, other_square):
+            if not piece.is_moving:
+                return False
+            if piece.kind == "N" and not piece.landed_this_frame:
+                return False
+            if (other.kind == "N" and other.is_moving and not other.landed_this_frame):
+                return False
+            return piece_square == other_square
+
+        collisions = set()
+        # A move that is rolled back can occupy its original square again.
+        # Resolve cascading conflicts before changing any positions.
+        while True:
+            new_collisions = set()
+            for index, first in enumerate(pieces):
+                for second in pieces[index + 1:]:
+                    if (first.side == second.side and first.move_group is not None
+                            and first.move_group is second.move_group):
+                        continue
+                    first_square = ((first.row, first.col) if first in collisions else square(first))
+                    second_square = ((second.row, second.col) if second in collisions else square(second))
+                    if first not in collisions and blocked_mover(first, first_square, second, second_square):
+                        new_collisions.add(first)
+                    if second not in collisions and blocked_mover(second, second_square, first, first_square):
+                        new_collisions.add(second)
+            new_collisions -= collisions
+            if not new_collisions:
+                break
+            collisions.update(new_collisions)
+        for piece in collisions:
+            piece.x, piece.y = cell_center(piece.row, piece.col)
+            piece.dest = None
+            piece.is_moving = False
+            piece.automatic_move = False
 
     def update_pieces(self, dt):
         for piece in self.board.living():
             piece.flash = max(0.0, piece.flash - dt)
             piece.cooldown = max(0.0, piece.cooldown - dt)
-            piece.prev_x, piece.prev_y = piece.x, piece.y
             piece.landed_this_frame = False
             if not piece.is_moving or piece.dest is None:
                 continue

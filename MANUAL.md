@@ -60,7 +60,7 @@ O rei pode mover-se duas casas em direção à torre original, que se desloca si
 
 ### Colisões
 
-Uma colisão entre peças, aliadas ou adversárias, interrompe as peças em movimento e as devolve ao centro de sua casa registrada. Ela não reduz HP nem destrói peças. O cavalo ignora colisões durante o salto, mas pode ser bloqueado ao aterrissar.
+Quando os centros de duas peças, aliadas ou adversárias, disputam a mesma casa, as peças em movimento são interrompidas e retornam ao centro de sua casa registrada. A proximidade entre trajetórias em casas diferentes não causa colisão. O bloqueio não reduz HP nem destrói peças. O cavalo ignora colisões durante o salto, mas pode ser bloqueado ao aterrissar.
 
 ## Combate à distância
 
