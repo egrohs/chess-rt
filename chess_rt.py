@@ -523,12 +523,11 @@ class Game:
         if (not piece.alive or piece.kind != "P" or kind not in PROMOTION_KINDS
                 or piece.row != (0 if piece.side == "white" else 7)):
             raise ValueError("Promocao invalida.")
-        hp_ratio = piece.hp / piece.max_hp
-        cooldown_ratio = min(1.0, piece.cooldown / piece.fire_rate)
         piece.kind = kind
         piece.max_hp, piece.damage, piece.projectile_speed, piece.fire_rate = PIECE_STATS[kind]
-        piece.hp = hp_ratio * piece.max_hp
-        piece.cooldown = cooldown_ratio * piece.fire_rate
+        piece.hp = float(piece.max_hp)
+        piece.cooldown = 0.0
+        piece.flash = 0.0
         side = "branco" if piece.side == "white" else "preto"
         self.log_event(f"Peao {side} "
                        f"promovido a {KIND_NAMES[kind]} em {self.square_name(piece.row, piece.col)}")

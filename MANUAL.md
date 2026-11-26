@@ -83,7 +83,7 @@ As ameaças são verificadas ao iniciar o roque, usando as posições físicas a
 
 Quando um peão branco chega ao centro da última fileira, a partida pausa e apresenta um menu para escolher rainha, torre, bispo ou cavalo. A escolha retoma o jogo, salvo se ainda houver uma resposta obrigatória ao ataque ao rei. Se mais de um peão branco chegar ao mesmo tempo, escolha para cada um antes de retomar. A IA promove seus peões automaticamente a rainha.
 
-A peça promovida recebe os atributos de combate do novo tipo, mantendo a proporção de HP e de recarga que tinha como peão. Projéteis já disparados mantêm seu dano e sua cor originais. A promoção é registrada no histórico; ordens pendentes da peça continuam sujeitas à validação de movimento do novo tipo.
+A peça promovida recebe os atributos de combate do novo tipo, recupera todo o HP e fica com o disparo pronto; o efeito visual de dano também é removido. A promoção não cancela projéteis em voo: eles mantêm seus alvos, dano e cor originais. A peça continua contando como já movimentada. A promoção é registrada no histórico; ordens pendentes da peça continuam sujeitas à validação de movimento do novo tipo.
 
 ### Colisões
 

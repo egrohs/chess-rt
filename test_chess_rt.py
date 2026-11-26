@@ -129,7 +129,7 @@ class PieceTooltipTests(GameTestCase):
 
 
 class MovementTests(GameTestCase):
-    def test_white_pawn_promotion_choices_preserve_ratios_and_identity(self):
+    def test_white_pawn_promotion_choices_restore_status_and_preserve_identity(self):
         for index, kind in enumerate(("Q", "R", "B", "N")):
             with self.subTest(kind=kind):
                 self.game.board.pieces = []
@@ -145,6 +145,7 @@ class MovementTests(GameTestCase):
                 self.game.update_pieces(1)
                 self.assertTrue(self.game.paused)
                 self.assertEqual(self.game.promotion_queue, [pawn])
+                pawn.flash = .1
                 self.game.draw()
                 pygame.event.clear()
                 pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
@@ -155,20 +156,42 @@ class MovementTests(GameTestCase):
                 self.assertEqual(pawn.kind, kind)
                 self.assertEqual((pawn.max_hp, pawn.damage, pawn.projectile_speed,
                                   pawn.fire_rate), PIECE_STATS[kind])
-                self.assertAlmostEqual(pawn.hp / pawn.max_hp, .5)
-                self.assertAlmostEqual(pawn.cooldown / pawn.fire_rate, .5)
+                self.assertEqual(pawn.hp, pawn.max_hp)
+                self.assertEqual(pawn.cooldown, 0)
+                self.assertEqual(pawn.flash, 0)
+                self.assertTrue(pawn.has_moved)
                 self.assertEqual(shot.owner_kind, "P")
                 self.assertEqual(shot.damage, PIECE_STATS["P"][1])
                 self.assertIn("promovido", self.game.game_log[-1])
 
     def test_black_pawn_promotes_to_queen_automatically(self):
         pawn = self.add("P", "black", 6, 3)
+        pawn.hp = 10
+        pawn.cooldown = 10
+        pawn.flash = 2
         self.assertTrue(self.game.board.move_piece(pawn, (7, 3)))
         self.game.update_pieces(1)
         self.assertEqual(pawn.kind, "Q")
+        self.assertEqual(pawn.hp, pawn.max_hp)
+        self.assertEqual(pawn.cooldown, 0)
+        self.assertEqual(pawn.flash, 0)
+        self.assertTrue(pawn.has_moved)
         self.assertFalse(self.game.paused)
         self.assertFalse(self.game.promotion_queue)
         self.assertIn("Peao preto promovido", self.game.game_log[-1])
+
+    def test_projectile_target_remains_after_promotion(self):
+        pawn = self.add("P", "white", 1, 3)
+        shooter = self.add("R", "black", 3, 5)
+        shot = Projectile(shooter, pawn)
+        self.assertTrue(self.game.board.move_piece(pawn, (0, 3)))
+        self.game.update_pieces(1)
+        self.game.choose_promotion("R")
+        self.assertIs(shot.target, pawn)
+        shot.x, shot.y = pawn.x, pawn.y
+        self.game.projectiles = [shot]
+        self.game.update_projectiles(.01)
+        self.assertEqual(pawn.hp, pawn.max_hp - shooter.damage)
 
     def test_promotion_pauses_before_followup_and_rejects_space(self):
         pawn = self.add("P", "white", 1, 3)

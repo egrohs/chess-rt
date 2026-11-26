@@ -17,7 +17,7 @@ Quando o rei branco sofre dano, o jogo pausa e limpa as ordens pendentes das bra
 
 Cada peça aliada parada em posição de ataque concede 13 pontos de armadura, anulando o dano atual de um projétil. O rei não recebe armadura, mas pode defender outras peças. Todas as peças têm os mesmos atributos e valor; seus movimentos e linhas de ataque continuam diferentes. Selecione uma peça para ver sua armadura e seus defensores em azul.
 
-Quando um peão branco chega à última fileira, escolha sua promoção no menu; a partida retoma após a escolha. A IA promove seus peões a rainha.
+Quando um peão branco chega à última fileira, escolha sua promoção no menu; a partida retoma após a escolha. A IA promove seus peões a rainha. A promoção restaura o HP e deixa o disparo pronto, mas não cancela projéteis em voo.
 
 | Controle | Ação |
 |---|---|
