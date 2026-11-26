@@ -18,6 +18,7 @@ Se não houver casa disponível para o rei branco, é possível mover uma peça 
 
 | Controle | Ação |
 |---|---|
+| Passar o mouse sobre uma peça | Mostra atributos e efeitos atuais, inclusive das peças pretas |
 | Clique esquerdo numa peça branca parada | Seleciona a peça |
 | Clique esquerdo numa casa | Define o destino da peça selecionada |
 | Clique esquerdo em outra peça branca | Troca a seleção |
@@ -33,7 +34,7 @@ Se não houver casa disponível para o rei branco, é possível mover uma peça 
 | Esc | Sai do jogo |
 | Promoção: clique ou teclas 1–4 | Escolhe rainha, torre, bispo ou cavalo |
 
-As peças são representadas pelas figuras tradicionais de xadrez: ♔/♚ rei, ♕/♛ rainha, ♖/♜ torre, ♗/♝ bispo, ♘/♞ cavalo e ♙/♟ peão. Ao selecionar uma peça, as casas atualmente legais ficam destacadas e linhas vermelhas indicam inimigos em suas linhas de tiro. A barra de cor sob cada peça mostra seu HP; a barra azul mostra a recarga do disparo. O painel indica o estado da partida, o tempo, a quantidade de peças e a ordem dos movimentos.
+As peças são representadas pelas figuras tradicionais de xadrez: ♔/♚ rei, ♕/♛ rainha, ♖/♜ torre, ♗/♝ bispo, ♘/♞ cavalo e ♙/♟ peão. Passe o mouse sobre qualquer peça para consultar HP, dano, valor, armadura, defensores, recarga, velocidades e efeitos ativos, sem alterar a seleção ou pausar a partida. Ao selecionar uma peça, as casas atualmente legais ficam destacadas e linhas vermelhas indicam inimigos em suas linhas de tiro. A barra de cor sob cada peça mostra seu HP; a barra azul mostra a recarga do disparo. O painel indica o estado da partida, o tempo, a quantidade de peças e a ordem dos movimentos.
 
 Os eventos mais recentes aparecem no painel lateral. Pressione **L** ou clique em **VER TUDO [L]** para consultar o histórico completo. Ele registra cada deslocamento concluído e cada abate, com o tempo de jogo, os lados e as casas; um movimento longo aparece em etapas, e o roque registra rei e torre. Use as setas, Page Up/Down ou a roda do mouse para navegar e **L**, **Esc** ou **[X]** para fechar. Abrir o histórico não pausa o jogo; Espaço continua disponível. O histórico é limpo ao reiniciar e não é salvo em arquivo.
 

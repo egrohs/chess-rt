@@ -55,6 +55,79 @@ class GameTestCase(unittest.TestCase):
         self.assertTrue(self.game.handle_events())
 
 
+class PieceTooltipTests(GameTestCase):
+    def test_hover_detects_both_sides_and_tracks_moving_piece(self):
+        white = self.add("R", "white", 7, 0)
+        black = self.add("N", "black", 0, 1)
+        self.assertIs(self.game.hovered_piece((white.x, white.y)), white)
+        self.assertIs(self.game.hovered_piece((black.x, black.y)), black)
+        self.assertTrue(self.game.board.move_piece(black, (2, 2)))
+        self.game.update_pieces(.5)
+        self.assertIs(self.game.hovered_piece((black.x, black.y)), black)
+        self.assertIsNone(self.game.hovered_piece(cell_center(0, 1)))
+        black.alive = False
+        self.assertIsNone(self.game.hovered_piece((black.x, black.y)))
+
+    def test_tooltip_reports_live_stats_and_defense(self):
+        piece = self.add("R", "black", 4, 4)
+        defender = self.add("R", "black", 4, 1)
+        piece.hp = 74
+        piece.cooldown = .4
+        lines = self.game.piece_info_lines(piece)
+        self.assertIn("Torre preta  |  Valor: 1", lines)
+        self.assertIn("HP: 74 / 100  |  Dano: 13", lines)
+        self.assertIn("Armadura: 13  |  Defensores: 1", lines)
+        self.assertIn("Recarga: 0.4 s restante / 1 s", lines)
+        self.assertIn("Atacante de valor menor ignora a armadura", lines)
+        defender.alive = False
+        self.assertIn("Armadura: 0  |  Defensores: 0", self.game.piece_info_lines(piece))
+
+    def test_tooltip_reports_king_immunity_and_knight_jump(self):
+        king = self.add("K", "white", 7, 4)
+        self.add("R", "white", 7, 0)
+        self.assertIn("Rei: nao recebe armadura", self.game.piece_info_lines(king))
+        self.assertIn("Armadura: 0  |  Defensores: 0", self.game.piece_info_lines(king))
+        self.game.alert_king_damage(king)
+        self.assertIn("Sob ataque: resposta de fuga em andamento",
+                      self.game.piece_info_lines(king))
+        knight = self.add("N", "black", 0, 1)
+        self.assertTrue(self.game.board.move_piece(knight, (2, 2)))
+        self.game.update_pieces(.2)
+        lines = self.game.piece_info_lines(knight)
+        self.assertIn("Em movimento para c6: nao atira nem defende", lines)
+        self.assertIn("Em salto: nao pode ser atingido nem defendido", lines)
+
+    def test_tooltip_stays_on_screen_and_does_not_change_selection_or_pause(self):
+        piece = self.add("R", "white", 7, 7)
+        self.game.selected = piece
+        self.game.paused = True
+        with patch.object(self.game, "draw_text") as draw_text:
+            self.game.draw_piece_tooltip((piece.x, piece.y))
+        self.assertTrue(draw_text.called)
+        for call in draw_text.call_args_list:
+            text, x, y = call.args[:3]
+            self.assertGreaterEqual(x, 0)
+            self.assertGreaterEqual(y, 0)
+            self.assertLessEqual(x + self.game.small_font.size(text)[0], WIDTH)
+            self.assertLessEqual(y + self.game.small_font.get_linesize(), self.game.screen.get_height())
+        self.assertIs(self.game.selected, piece)
+        self.assertTrue(self.game.paused)
+
+    def test_tooltip_hidden_during_modal_and_drag(self):
+        piece = self.add("R", "white", 7, 0)
+        position = (piece.x, piece.y)
+        with patch.object(self.game, "draw_text") as draw_text:
+            self.game.log_open = True
+            self.game.draw_piece_tooltip(position)
+            self.game.log_open = False
+            self.game.promotion_queue = [piece]
+            self.game.draw_piece_tooltip(position)
+            self.game.promotion_queue = []
+            self.game.board_drag = {"dragging": True}
+            self.game.draw_piece_tooltip(position)
+            draw_text.assert_not_called()
+
+
 class MovementTests(GameTestCase):
     def test_white_pawn_promotion_choices_preserve_ratios_and_identity(self):
         for index, kind in enumerate(("Q", "R", "B", "N")):

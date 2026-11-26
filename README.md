@@ -21,6 +21,7 @@ Quando um peão branco chega à última fileira, escolha sua promoção no menu;
 
 | Controle | Ação |
 |---|---|
+| Passar o mouse sobre uma peça | Consultar atributos e efeitos atuais |
 | Espaço | Pausar ou retomar |
 | Promoção: clique ou 1–4 | Escolher rainha, torre, bispo ou cavalo |
 | L | Abrir ou fechar o histórico da partida |

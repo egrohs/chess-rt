@@ -1412,6 +1412,65 @@ class Game:
             tx, ty = cell_center(*piece.dest)
             self.draw_dashed_line((x, y), (tx, ty), (255, 255, 255), 2)
 
+    def hovered_piece(self, position):
+        for piece in reversed(self.board.living()):
+            image = self.piece_images[(piece.side, piece.kind, piece.flash > 0)]
+            rect = image.get_rect(center=(round(piece.x), round(piece.y) - 2))
+            if rect.collidepoint(position):
+                return piece
+        return None
+
+    def piece_info_lines(self, piece):
+        defenders = self.board.defenders(piece)
+        side = "branca" if piece.side == "white" else "preta"
+        lines = [
+            f"{KIND_NAMES[piece.kind]} {side}  |  Valor: {PIECE_VALUES[piece.kind]}",
+            f"HP: {piece.hp:g} / {piece.max_hp:g}  |  Dano: {piece.damage:g}",
+            f"Armadura: {len(defenders) * ARMOR_PER_DEFENDER}  |  Defensores: {len(defenders)}",
+            f"Recarga: {max(0, piece.cooldown):.1f} s restante / {piece.fire_rate:g} s",
+            f"Velocidade: {piece.speed:g} px/s  |  Tiro: {piece.projectile_speed:g} px/s",
+        ]
+        if piece.is_moving and piece.dest is not None:
+            lines.append(f"Em movimento para {self.square_name(*piece.dest)}: nao atira nem defende")
+        else:
+            lines.append("Estado: parada")
+        if piece.kind == "K":
+            lines.append("Rei: nao recebe armadura")
+            alert = self.king_alert if piece.side == "white" else self.black_king_response
+            if alert is not None and alert["king"] is piece:
+                lines.append("Sob ataque: resposta de fuga em andamento")
+        elif piece.is_airborne_knight():
+            lines.append("Em salto: nao pode ser atingido nem defendido")
+        elif defenders:
+            lines.append("Atacante de valor menor ignora a armadura")
+        return lines
+
+    def draw_piece_tooltip(self, position):
+        if self.log_open or self.promotion_queue or self.winner:
+            return
+        if ((self.board_drag is not None and self.board_drag["dragging"])
+                or (self.queue_drag is not None and self.queue_drag["dragging"])):
+            return
+        piece = self.hovered_piece(position)
+        if piece is None:
+            return
+        lines = self.piece_info_lines(piece)
+        padding = 10
+        line_height = self.small_font.get_linesize() + 3
+        width = max(self.small_font.size(line)[0] for line in lines) + padding * 2
+        height = len(lines) * line_height + padding * 2
+        x, y = position[0] + 16, position[1] + 18
+        if x + width > WIDTH:
+            x = position[0] - width - 16
+        if y + height > HEIGHT:
+            y = position[1] - height - 18
+        rect = pygame.Rect(max(0, x), max(0, y), width, height)
+        pygame.draw.rect(self.screen, PANEL, rect, border_radius=7)
+        pygame.draw.rect(self.screen, BLUE, rect, 2, border_radius=7)
+        for index, line in enumerate(lines):
+            self.draw_text(line, rect.x + padding, rect.y + padding + index * line_height,
+                           GOLD if index == 0 else WHITE, self.small_font)
+
     def draw_move_queue(self):
         active = self.active_white_move()
         queued_orders = self.visible_move_queue(active)
@@ -1702,6 +1761,7 @@ class Game:
         self.draw_effects()
         self.draw_overlay()
         self.draw_panel()
+        self.draw_piece_tooltip(pygame.mouse.get_pos())
         if self.log_open:
             self.draw_game_log()
         self.draw_promotion_menu()
