@@ -37,6 +37,20 @@ class GameTestCase(unittest.TestCase):
         self.game.handle_click(cell_center(piece.row, piece.col))
         self.game.handle_click(cell_center(*destination))
 
+    def click_panel(self, position):
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=position))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=position))
+        self.assertTrue(self.game.handle_events())
+
+    def drag_panel(self, start, end):
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=start))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=end, rel=(0, end[1] - start[1]),
+                                             buttons=(1, 0, 0)))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=end))
+        self.assertTrue(self.game.handle_events())
+
 
 class MovementTests(GameTestCase):
     def test_rook_advances_and_resumes_after_blocker_leaves(self):
@@ -109,7 +123,7 @@ class MovementTests(GameTestCase):
         self.order(rook, (7, 4))
         self.tick(60)
         self.assertEqual((rook.row, rook.col), (7, 1))
-        self.game.handle_click((PANEL_X + 25, QUEUE_FIRST_Y + 5))
+        self.click_panel((PANEL_X + 25, QUEUE_FIRST_Y + 5))
         self.assertFalse(self.game.move_queue)
 
     def test_black_orders_also_progress_until_blocked(self):
@@ -499,7 +513,7 @@ class InterfaceAndTimeTests(GameTestCase):
         self.tick(10)
         self.assertFalse(rook.is_moving or pawn.is_moving)
         self.assertEqual(len(self.game.move_queue), 2)
-        self.game.handle_click((PANEL_X + 25, QUEUE_FIRST_Y + 5))
+        self.click_panel((PANEL_X + 25, QUEUE_FIRST_Y + 5))
         self.tick()
         self.assertTrue(pawn.is_moving)
 
@@ -521,20 +535,75 @@ class InterfaceAndTimeTests(GameTestCase):
         with patch.object(self.game, "draw_order_marker", side_effect=lambda pos, n: markers.append((pos, n))):
             self.game.draw_move_queue()
         self.assertEqual(markers, [(cell_center(7, 3), 1), (cell_center(5, 4), 2)])
-        self.game.handle_click((PANEL_X + 25, QUEUE_FIRST_Y + 5))
+        self.click_panel((PANEL_X + 25, QUEUE_FIRST_Y + 5))
         self.assertEqual(len(self.game.move_queue), 2)
-        self.game.handle_click((PANEL_X + 25, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5))
+        self.click_panel((PANEL_X + 25, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5))
         self.assertEqual(len(self.game.move_queue), 1)
         self.assertTrue(rook.is_moving)
 
     def test_queue_pagination_and_cancellation(self):
         pawn = self.add("P", "white", 6, 4)
         self.game.move_queue = [(pawn, (row, 0), False) for row in range(8)]
-        self.game.handle_click((WIDTH - 70, QUEUE_NAV_Y + 5))
+        self.click_panel((WIDTH - 70, QUEUE_NAV_Y + 5))
         self.assertEqual(self.game.queue_offset, 2)
-        self.game.handle_click((PANEL_X + 25, QUEUE_FIRST_Y + 5 * QUEUE_ROW_HEIGHT + 5))
+        self.click_panel((PANEL_X + 25, QUEUE_FIRST_Y + 5 * QUEUE_ROW_HEIGHT + 5))
         self.assertEqual(len(self.game.move_queue), 7)
         self.assertNotIn((pawn, (7, 0), False), self.game.move_queue)
+
+    def test_drag_reorders_pending_but_not_active_move(self):
+        rook = self.add("R", "white", 7, 0)
+        pawn = self.add("P", "white", 6, 4)
+        self.order(rook, (7, 3))
+        first = (pawn, (5, 4), False)
+        second = (pawn, (4, 4), False)
+        third = (pawn, (3, 4), True)
+        self.game.move_queue.extend([first, second, third])
+        x = PANEL_X + 25
+        self.game.paused = True
+        self.drag_panel((x, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5),
+                        (x, QUEUE_FIRST_Y + 3 * QUEUE_ROW_HEIGHT + 5))
+        self.assertEqual(self.game.move_queue[1:], [second, third, first])
+        self.assertTrue(rook.is_moving)
+        markers = []
+        with patch.object(self.game, "draw_order_marker", side_effect=lambda pos, n: markers.append((pos, n))):
+            self.game.draw_move_queue()
+        self.assertEqual([number for _, number in markers], [1, 2, 3, 4])
+        self.drag_panel((x, QUEUE_FIRST_Y + 3 * QUEUE_ROW_HEIGHT + 5),
+                        (x, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5))
+        self.assertEqual(self.game.move_queue[1:], [first, second, third])
+        self.drag_panel((x, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5),
+                        (x, QUEUE_FIRST_Y + 5))
+        self.assertEqual(self.game.move_queue[1:], [first, second, third])
+
+    def test_drag_across_pages_while_paused(self):
+        pawn = self.add("P", "white", 6, 4)
+        orders = [(pawn, (row, 0), False) for row in range(8)]
+        self.game.move_queue = orders[:]
+        self.game.paused = True
+        start = (PANEL_X + 25, QUEUE_FIRST_Y + 5)
+        self.game.handle_queue_press(start)
+        self.game.handle_queue_motion((PANEL_X + 25, QUEUE_NAV_Y - 2))
+        self.game.update(.01)
+        self.game.update(.3)
+        self.assertEqual(self.game.queue_offset, 2)
+        target = (PANEL_X + 25, QUEUE_FIRST_Y + 5 * QUEUE_ROW_HEIGHT + 5)
+        self.game.handle_queue_motion(target)
+        self.game.handle_queue_release(target)
+        self.assertEqual(self.game.move_queue, orders[1:] + orders[:1])
+
+    def test_dragging_blocks_queue_start_and_outside_drop_keeps_order(self):
+        pawn = self.add("P", "white", 6, 4)
+        order = (pawn, (5, 4), False)
+        self.game.move_queue = [order]
+        start = (PANEL_X + 25, QUEUE_FIRST_Y + 5)
+        self.game.handle_queue_press(start)
+        self.tick(2)
+        self.assertFalse(pawn.is_moving)
+        self.game.handle_queue_motion((PANEL_X - 20, QUEUE_FIRST_Y + 40))
+        self.game.handle_queue_release((PANEL_X - 20, QUEUE_FIRST_Y + 40))
+        self.assertEqual(self.game.move_queue, [order])
+        self.tick()
+        self.assertTrue(pawn.is_moving)
 
     def test_ai_waits_for_timer_and_starts_legal_move(self):
         self.add("P", "white", 6, 4)

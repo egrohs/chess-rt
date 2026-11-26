@@ -19,6 +19,7 @@ O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma pe
 | Clique esquerdo | Selecionar peça ou indicar destino |
 | Clique direito | Desselecionar |
 | Clique em uma ordem no painel | Cancelar movimento pendente |
+| Arrastar uma ordem no painel | Reordenar movimentos pendentes |
 | R | Reiniciar a partida |
 | Esc | Sair |
 

@@ -15,6 +15,7 @@ A partida começa **pausada**. Pressione **Espaço** para alternar entre pausa t
 | Clique esquerdo em outra peça branca | Troca a seleção |
 | Clique direito | Desseleciona |
 | Clique em uma ordem no painel | Cancela o movimento pendente |
+| Arrastar uma ordem no painel | Reordena os movimentos pendentes |
 | Espaço | Pausa ou retoma a partida |
 | R | Reinicia, inclusive após vitória ou derrota |
 | Esc | Sai do jogo |
@@ -45,6 +46,8 @@ Apenas um movimento branco é executado por vez, exceto rei e torre durante um r
 É possível enfileirar uma ordem que ainda não seja legal. Se a direção do movimento for válida, a peça avança pelas casas livres até encontrar um bloqueio; aguarda na última casa alcançada e retoma quando o caminho for liberado. Um cavalo espera se a casa de chegada estiver ocupada, pois seu salto não tem casas intermediárias. Uma ordem com direção inválida espera até se tornar legal. Enquanto a ordem estiver no início da fila, impede as posteriores de começar; se a peça for destruída, a ordem é descartada. Ao clicar numa casa ocupada por outra peça branca, a seleção muda para essa peça em vez de criar uma ordem para a casa.
 
 Para cancelar uma ordem pendente, clique na linha correspondente no painel lateral, identificada por **[X]**. Isso também funciona durante a pausa e para avanços automáticos que ainda não começaram ou estão aguardando um caminho livre. Use os botões **[<]** e **[>]** para acessar as demais ordens quando a lista for longa. Um deslocamento já em curso não é cancelado; as ordens restantes são renumeradas automaticamente.
+
+Para mudar a sequência, arraste uma linha pendente e solte sobre outra linha da fila. A ordem arrastada passa a ocupar a posição de destino; o movimento em curso não pode ser reordenado. A fila não inicia uma nova ordem enquanto uma linha está sendo arrastada. Para mover uma ordem entre páginas, arraste-a até a borda superior ou inferior da lista para navegar e solte-a na página desejada.
 
 ### Roque
 

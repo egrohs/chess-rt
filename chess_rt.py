@@ -340,6 +340,8 @@ class Game:
         self.selected = None
         self.move_queue = []
         self.queue_offset = 0
+        self.queue_drag = None
+        self.queue_scroll_timer = 0.0
         self.black_move_queue = []
         self.projectiles = []
         self.particles = []
@@ -604,6 +606,20 @@ class Game:
         self.update_particles(dt)
         if self.message_timer > 0:
             self.message_timer -= dt
+        if self.queue_drag is not None and self.queue_drag["dragging"]:
+            self.queue_scroll_timer -= dt
+            x, y = self.queue_drag["position"]
+            if (self.queue_scroll_timer <= 0 and PANEL_X + 16 <= x < WIDTH - 28
+                    and QUEUE_FIRST_Y - 15 <= y < QUEUE_NAV_Y + 18):
+                _, orders, capacity = self.queue_view()
+                old_offset = self.queue_offset
+                if y < QUEUE_FIRST_Y + 8:
+                    self.queue_offset = max(0, self.queue_offset - 1)
+                elif y >= QUEUE_NAV_Y - 8:
+                    self.queue_offset = min(max(0, len(orders) - capacity),
+                                            self.queue_offset + 1)
+                if self.queue_offset != old_offset:
+                    self.queue_scroll_timer = 0.25
         if self.winner:
             return
         if self.paused:
@@ -622,7 +638,6 @@ class Game:
     def handle_click(self, position):
         x, y = position
         if PANEL_X <= x < WIDTH - 16 and y >= QUEUE_FIRST_Y:
-            self.handle_queue_click(position)
             return
         col = int((x - BOARD_X) // CELL)
         row = int((y - BOARD_Y) // CELL)
@@ -663,31 +678,72 @@ class Game:
         self.queue_offset = max(0, min(self.queue_offset, max(0, len(orders) - capacity)))
         return active, orders, capacity
 
-    def handle_queue_click(self, position):
+    def queue_index_at(self, position):
         x, y = position
-        active, orders, capacity = self.queue_view()
+        active, orders, _ = self.queue_view()
+        if not (PANEL_X + 16 <= x < WIDTH - 28):
+            return None
+        line = (y - QUEUE_FIRST_Y) // QUEUE_ROW_HEIGHT
+        if line < 0 or line >= QUEUE_ROWS or (active is not None and line == 0):
+            return None
+        visible_index = self.queue_offset + line - int(active is not None)
+        if visible_index >= len(orders):
+            return None
+        return len(self.move_queue) - len(orders) + visible_index
+
+    def handle_queue_press(self, position):
+        x, y = position
+        _, orders, capacity = self.queue_view()
         if QUEUE_NAV_Y <= y < QUEUE_NAV_Y + 18:
             if PANEL_X + 16 <= x < PANEL_X + 66:
                 self.queue_offset = max(0, self.queue_offset - capacity)
             elif WIDTH - 78 <= x < WIDTH - 28:
                 self.queue_offset = min(max(0, len(orders) - capacity),
                                         self.queue_offset + capacity)
+            return True
+        index = self.queue_index_at(position)
+        if index is None:
+            return PANEL_X <= x < WIDTH - 16 and y >= QUEUE_FIRST_Y
+        self.queue_drag = {"order": self.move_queue[index], "start": position,
+                           "position": position, "dragging": False}
+        self.queue_scroll_timer = 0.0
+        return True
+
+    def handle_queue_motion(self, position):
+        if self.queue_drag is None:
             return
-        if not (PANEL_X + 16 <= x < WIDTH - 28):
+        self.queue_drag["position"] = position
+        start = self.queue_drag["start"]
+        if math.hypot(position[0] - start[0], position[1] - start[1]) >= 5:
+            self.queue_drag["dragging"] = True
+
+    def handle_queue_release(self, position):
+        drag = self.queue_drag
+        self.queue_drag = None
+        if drag is None:
             return
-        line = (y - QUEUE_FIRST_Y) // QUEUE_ROW_HEIGHT
-        if line < 0 or line >= QUEUE_ROWS or (active is not None and line == 0):
+        # Match identity, not equality: identical queued orders are independent.
+        source = next((i for i, order in enumerate(self.move_queue)
+                       if order is drag["order"]), None)
+        if source is None:
             return
-        visible_index = self.queue_offset + line - int(active is not None)
-        if visible_index >= len(orders):
+        _, orders, _ = self.queue_view()
+        if source < len(self.move_queue) - len(orders):
             return
-        hidden_active = len(self.move_queue) - len(orders)
-        self.move_queue.pop(hidden_active + visible_index)
+        target = self.queue_index_at(position)
+        if target is None:
+            return
+        if drag["dragging"]:
+            order = self.move_queue.pop(source)
+            self.move_queue.insert(target, order)
+            self.set_message("Fila reordenada.")
+        elif target == source:
+            self.move_queue.pop(source)
+            self.set_message("Ordem da fila cancelada.")
         self.queue_view()
-        self.set_message("Ordem da fila cancelada.")
 
     def start_next_queued_move(self):
-        if not self.move_queue:
+        if not self.move_queue or self.queue_drag is not None:
             return
         if any(piece.side == "white" and piece.is_moving for piece in self.board.living()):
             return
@@ -746,7 +802,12 @@ class Game:
                 if event.button == 3:
                     self.selected = None
                 elif event.button == 1 and self.winner is None:
-                    self.handle_click(event.pos)
+                    if not self.handle_queue_press(event.pos):
+                        self.handle_click(event.pos)
+            if event.type == pygame.MOUSEMOTION and self.queue_drag is not None:
+                self.handle_queue_motion(event.pos)
+            if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                self.handle_queue_release(event.pos)
         return True
 
     def draw_text(self, text, x, y, color=WHITE, font=None):
@@ -914,7 +975,7 @@ class Game:
                            (205, 211, 221), self.small_font)
         pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 610),
                          (WIDTH - 28, 610), 1)
-        self.draw_text("FILA: CLIQUE PARA CANCELAR", PANEL_X + 16, 622, (84, 220, 232),
+        self.draw_text("FILA: ARRASTE / CLIQUE [X]", PANEL_X + 16, 622, (84, 220, 232),
                        self.small_font)
         active_move, queued_orders, capacity = self.queue_view()
         if active_move is None and not queued_orders:
@@ -934,10 +995,24 @@ class Game:
                     start=first_number + self.queue_offset):
                 square = f"{chr(ord('a') + destination[1])}{8 - destination[0]}"
                 label = "Auto " if kind is True else ""
+                order_index = len(self.move_queue) - len(queued_orders) + index - first_number
+                if (self.queue_drag is not None
+                        and self.move_queue[order_index] is self.queue_drag["order"]):
+                    pygame.draw.rect(self.screen, (48, 73, 85),
+                                     (PANEL_X + 12, QUEUE_FIRST_Y + line * QUEUE_ROW_HEIGHT,
+                                      WIDTH - PANEL_X - 40, QUEUE_ROW_HEIGHT), border_radius=4)
                 self.draw_text(f"{index}. {label}{KIND_NAMES[piece.kind]} -> {square}  [X]",
                                PANEL_X + 16, QUEUE_FIRST_Y + line * QUEUE_ROW_HEIGHT,
                                (220, 229, 236), self.small_font)
                 line += 1
+            if self.queue_drag is not None and self.queue_drag["dragging"]:
+                target = self.queue_index_at(self.queue_drag["position"])
+                if target is not None:
+                    row = target - (len(self.move_queue) - len(queued_orders)) - self.queue_offset
+                    row += int(active_move is not None)
+                    y = QUEUE_FIRST_Y + row * QUEUE_ROW_HEIGHT
+                    pygame.draw.line(self.screen, GOLD, (PANEL_X + 12, y),
+                                     (WIDTH - 28, y), 2)
             if len(queued_orders) > capacity:
                 self.draw_text("[<]", PANEL_X + 16, QUEUE_NAV_Y, WHITE, self.small_font)
                 self.draw_text(f"{self.queue_offset + 1}-{min(len(queued_orders), self.queue_offset + capacity)}"
