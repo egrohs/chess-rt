@@ -46,7 +46,9 @@ Torre, bispo e rainha não atravessam outras peças; podem avançar até a últi
 
 Apenas um movimento branco é executado por vez, exceto rei e torre durante um roque. Enquanto uma peça se move, você pode selecionar outra peça parada e adicionar um destino à fila. O movimento em curso aparece com o número **1**, e as ordens seguintes são numeradas no tabuleiro e no painel.
 
-É possível enfileirar uma ordem que ainda não seja legal. Se a direção do movimento for válida, a peça avança pelas casas livres até encontrar um bloqueio; aguarda na última casa alcançada e retoma quando o caminho for liberado. Um cavalo espera se a casa de chegada estiver ocupada, pois seu salto não tem casas intermediárias. Uma ordem com direção inválida espera até se tornar legal. Enquanto a ordem estiver no início da fila, impede as posteriores de começar; se a peça for destruída, a ordem é descartada. Ao clicar numa casa ocupada por outra peça branca, a seleção muda para essa peça em vez de criar uma ordem para a casa.
+É possível enfileirar uma ordem que ainda não seja legal. Se a direção do movimento for válida, a peça avança pelas casas livres até encontrar um bloqueio; aguarda na última casa alcançada e retoma quando o caminho for liberado. Um cavalo espera se a casa de chegada estiver ocupada, pois seu salto não tem casas intermediárias. Uma ordem com direção inválida espera até se tornar legal.
+
+Quando uma ordem não consegue avançar, o jogo procura a próxima ordem executável. Após cada deslocamento, a busca recomeça no início da fila de prioridade, para que ordens anteriores retomem assim que possível. Ordens posteriores da mesma peça não ultrapassam uma ordem bloqueada dessa peça. Se a peça for destruída, suas ordens são descartadas. Ao clicar numa casa ocupada por outra peça branca, a seleção muda para essa peça em vez de criar uma ordem para a casa.
 
 Para cancelar uma ordem pendente, clique na linha correspondente no painel lateral, identificada por **[X]**. Isso também funciona durante a pausa e para avanços automáticos que ainda não começaram ou estão aguardando um caminho livre. Use os botões **[<]** e **[>]** para acessar as demais ordens quando a lista for longa. Um deslocamento já em curso não é cancelado; as ordens restantes são renumeradas automaticamente.
 
@@ -90,7 +92,7 @@ Nas linhas de torre, bispo e rainha, a primeira peça encontrada bloqueia a linh
 
 Quando um projétil reduz o HP de uma peça a zero, ela é destruída. Se a peça que disparou ainda estiver viva e a partida não tiver terminado, ela recebe uma ordem automática para avançar até a casa onde o alvo foi destruído. Para as brancas, essa ordem entra no fim da fila; para as pretas, é processada pela IA.
 
-O avanço aguarda movimentos anteriores e uma rota disponível, usando movimentos da peça; pode exigir mais de um deslocamento. O peão pode entrar diagonalmente na casa vazia do alvo abatido. Se não houver rota ou a casa estiver ocupada, a ordem continua aguardando. Uma ordem automática branca aguardando no início da fila também bloqueia as ordens posteriores.
+O avanço aguarda movimentos anteriores e uma rota disponível, usando movimentos da peça; pode exigir mais de um deslocamento. O peão pode entrar diagonalmente na casa vazia do alvo abatido. Se não houver rota ou a casa estiver ocupada, a ordem continua aguardando, enquanto outras peças podem executar ordens disponíveis.
 
 ## Adversário e diferenças do xadrez tradicional
 

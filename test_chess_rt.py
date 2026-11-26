@@ -62,8 +62,8 @@ class MovementTests(GameTestCase):
         self.tick(100)
         self.assertEqual((rook.row, rook.col), (7, 2))
         self.assertFalse(rook.is_moving)
-        self.assertEqual(len(self.game.move_queue), 2)
-        self.assertFalse(other.is_moving)
+        self.assertEqual(len(self.game.move_queue), 1)
+        self.assertEqual((other.row, other.col), (5, 6))
         blocker.alive = False
         self.tick(160)
         self.assertEqual((rook.row, rook.col), (7, 5))
@@ -125,6 +125,53 @@ class MovementTests(GameTestCase):
         self.assertEqual((rook.row, rook.col), (7, 1))
         self.click_panel((PANEL_X + 25, QUEUE_FIRST_Y + 5))
         self.assertFalse(self.game.move_queue)
+
+    def test_blocked_order_yields_then_regains_priority(self):
+        rook = self.add("R", "white", 7, 0)
+        blocker = self.add("P", "white", 7, 2)
+        other = self.add("P", "white", 6, 6)
+        self.order(rook, (7, 4))
+        self.order(blocker, (6, 2))
+        self.order(other, (5, 6))
+        for _ in range(100):
+            self.tick()
+            if (blocker.row, blocker.col) == (6, 2):
+                break
+        self.assertEqual((rook.row, rook.col), (7, 1))
+        self.assertEqual((blocker.row, blocker.col), (6, 2))
+        self.assertFalse(other.is_moving)
+        self.assertIs(self.game.active_white_order[0], rook)
+        self.tick(100)
+        self.assertEqual((rook.row, rook.col), (7, 4))
+        self.assertEqual((other.row, other.col), (5, 6))
+
+    def test_reorder_pending_while_nonfirst_priority_is_active(self):
+        rook = self.add("R", "white", 7, 0)
+        self.add("P", "black", 7, 1)
+        pawn = self.add("P", "white", 6, 4)
+        bishop = self.add("B", "white", 7, 7)
+        self.order(rook, (7, 3))
+        self.order(pawn, (5, 4))
+        self.order(bishop, (5, 5))
+        self.assertIs(self.game.active_white_order[0], pawn)
+        x = PANEL_X + 25
+        self.drag_panel((x, QUEUE_FIRST_Y + 2 * QUEUE_ROW_HEIGHT + 5),
+                        (x, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5))
+        self.assertEqual([o[0] for o in self.game.move_queue], [bishop, rook, pawn])
+        self.assertIs(self.game.active_white_order[0], pawn)
+        self.game.draw()
+        self.click_panel((x, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5))
+        self.assertEqual([o[0] for o in self.game.move_queue], [rook, pawn])
+
+    def test_blocked_order_does_not_allow_later_move_of_same_piece(self):
+        rook = self.add("R", "white", 7, 0)
+        self.add("P", "black", 7, 1)
+        other = self.add("P", "white", 6, 4)
+        self.game.move_queue = [(rook, (7, 3), False), (rook, (6, 0), False),
+                                (other, (5, 4), False)]
+        self.game.start_next_queued_move()
+        self.assertFalse(rook.is_moving)
+        self.assertTrue(other.is_moving)
 
     def test_black_orders_also_progress_until_blocked(self):
         rook = self.add("R", "black", 0, 0)
@@ -598,11 +645,11 @@ class InterfaceAndTimeTests(GameTestCase):
         self.order(rook, (5, 1))
         self.order(pawn, (5, 4))
         self.tick(10)
-        self.assertFalse(rook.is_moving or pawn.is_moving)
-        self.assertEqual(len(self.game.move_queue), 2)
-        self.click_panel((PANEL_X + 25, QUEUE_FIRST_Y + 5))
-        self.tick()
+        self.assertFalse(rook.is_moving)
         self.assertTrue(pawn.is_moving)
+        self.assertEqual(len(self.game.move_queue), 2)
+        self.click_panel((PANEL_X + 25, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5))
+        self.assertEqual(self.game.move_queue, [(pawn, (5, 4), False)])
 
     def test_dead_piece_order_is_discarded(self):
         rook = self.add("R", "white", 7, 0)

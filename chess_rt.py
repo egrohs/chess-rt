@@ -345,6 +345,7 @@ class Game:
         self.paused = True
         self.selected = None
         self.move_queue = []
+        self.active_white_order = None
         self.queue_offset = 0
         self.queue_drag = None
         self.queue_scroll_timer = 0.0
@@ -718,7 +719,8 @@ class Game:
         visible_index = self.queue_offset + line - int(active is not None)
         if visible_index >= len(orders):
             return None
-        return len(self.move_queue) - len(orders) + visible_index
+        order = orders[visible_index]
+        return next(i for i, candidate in enumerate(self.move_queue) if candidate is order)
 
     def handle_queue_press(self, position):
         x, y = position
@@ -757,13 +759,18 @@ class Game:
         if source is None:
             return
         _, orders, _ = self.queue_view()
-        if source < len(self.move_queue) - len(orders):
+        if not any(order is drag["order"] for order in orders):
             return
         target = self.queue_index_at(position)
         if target is None:
             return
         if drag["dragging"]:
+            target_order = self.move_queue[target]
             order = self.move_queue.pop(source)
+            target = next(i for i, candidate in enumerate(self.move_queue)
+                          if candidate is target_order) if target_order is not order else source
+            if source < target and target_order is not order:
+                target += 1
             self.move_queue.insert(target, order)
             self.set_message("Fila reordenada.")
         elif target == source:
@@ -771,21 +778,40 @@ class Game:
             self.set_message("Ordem da fila cancelada.")
         self.queue_view()
 
+    def clear_finished_white_orders(self):
+        remaining = []
+        for order in self.move_queue:
+            piece, destination, _ = order
+            if not piece.alive:
+                self.set_message("Ordem descartada: peca foi destruida.")
+            elif (order is not self.active_white_order or piece.is_moving
+                  or (piece.row, piece.col) != destination):
+                remaining.append(order)
+            else:
+                self.active_white_order = None
+        self.move_queue[:] = remaining
+
     def start_next_queued_move(self):
-        if not self.move_queue or self.queue_drag is not None:
+        if self.queue_drag is not None:
             return
+        self.clear_finished_white_orders()
         if any(piece.side == "white" and piece.is_moving for piece in self.board.living()):
             return
-        while self.move_queue:
-            piece, destination, kind = self.move_queue[0]
-            if not piece.alive:
-                self.move_queue.pop(0)
-                self.set_message("Ordem descartada: peca foi destruida.")
+        self.active_white_order = None
+        if not self.move_queue:
+            return
+        index = 0
+        processed = set()
+        while index < len(self.move_queue):
+            order = self.move_queue[index]
+            piece, destination, kind = order
+            if piece.is_moving or piece in processed:
+                index += 1
                 continue
-            if piece.is_moving:
-                return
+            processed.add(piece)
             if (piece.row, piece.col) == destination:
-                self.move_queue.pop(0)
+                self.move_queue.pop(index)
+                processed.remove(piece)
                 continue
             automatic = kind is True
             pawn_capture = kind == "capture"
@@ -794,7 +820,9 @@ class Game:
                     piece, step, capture_destination=destination
                     if automatic or pawn_capture else None):
                 piece.automatic_move = automatic
-            return
+                self.active_white_order = order
+                return
+            index += 1
 
     def start_black_capture_moves(self):
         processed = set()
@@ -938,14 +966,13 @@ class Game:
             projected_positions[piece] = destination
 
     def visible_move_queue(self, active):
-        if (active is not None and self.move_queue
-                and self.move_queue[0][0] is active):
-            return self.move_queue[1:]
-        return self.move_queue
+        if active is not None and self.active_white_order is not None:
+            return [order for order in self.move_queue if order is not self.active_white_order]
+        return list(self.move_queue)
 
     def active_order_destination(self, active):
-        if self.move_queue and self.move_queue[0][0] is active:
-            return self.move_queue[0][1]
+        if self.active_white_order is not None and self.active_white_order[0] is active:
+            return self.active_white_order[1]
         return active.dest
 
     def active_white_move(self):
@@ -1046,9 +1073,8 @@ class Game:
                     start=first_number + self.queue_offset):
                 square = f"{chr(ord('a') + destination[1])}{8 - destination[0]}"
                 label = "Auto " if kind is True else ""
-                order_index = len(self.move_queue) - len(queued_orders) + index - first_number
                 if (self.queue_drag is not None
-                        and self.move_queue[order_index] is self.queue_drag["order"]):
+                        and queued_orders[index - first_number] is self.queue_drag["order"]):
                     pygame.draw.rect(self.screen, (48, 73, 85),
                                      (PANEL_X + 12, QUEUE_FIRST_Y + line * QUEUE_ROW_HEIGHT,
                                       WIDTH - PANEL_X - 40, QUEUE_ROW_HEIGHT), border_radius=4)
@@ -1059,7 +1085,9 @@ class Game:
             if self.queue_drag is not None and self.queue_drag["dragging"]:
                 target = self.queue_index_at(self.queue_drag["position"])
                 if target is not None:
-                    row = target - (len(self.move_queue) - len(queued_orders)) - self.queue_offset
+                    target_order = self.move_queue[target]
+                    row = next(i for i, order in enumerate(queued_orders)
+                               if order is target_order) - self.queue_offset
                     row += int(active_move is not None)
                     y = QUEUE_FIRST_Y + row * QUEUE_ROW_HEIGHT
                     pygame.draw.line(self.screen, GOLD, (PANEL_X + 12, y),
