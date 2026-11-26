@@ -232,16 +232,20 @@ class Board:
             return []
         row, col = origin if origin is not None else (piece.row, piece.col)
         moves = []
+        attacked = (self.attacked_squares(piece.side, ignore=piece)
+                    if piece.kind == "K" else None)
 
         def append_if_clear(r, c):
             if not in_bounds(r, c):
                 return False
             occupant = self.at(r, c, piece)
             if occupant is None:
-                moves.append((r, c))
+                if attacked is None or (r, c) not in attacked:
+                    moves.append((r, c))
                 return True
             if occupant.side != piece.side:
-                moves.append((r, c))
+                if attacked is None or (r, c) not in attacked:
+                    moves.append((r, c))
             return False
 
         if piece.kind in DIRECTIONS:
@@ -253,15 +257,12 @@ class Board:
             if allow_castling and piece.kind == "K" and not piece.has_moved and col == 4:
                 home_row = 7 if piece.side == "white" else 0
                 if row == home_row:
-                    attacked = None
                     for rook_col, king_col, empty_cols in (
                             (7, 6, (5, 6)), (0, 2, (1, 2, 3))):
                         rook = self.at(home_row, rook_col)
                         if (rook is not None and rook.kind == "R" and rook.side == piece.side
                                 and not rook.has_moved and not rook.is_moving
                                 and all(self.at(home_row, c) is None for c in empty_cols)):
-                            if attacked is None:
-                                attacked = self.attacked_squares(piece.side, ignore=piece)
                             if all((home_row, c) not in attacked
                                    for c in (4, (4 + king_col) // 2, king_col)):
                                 moves.append((home_row, king_col))
@@ -1121,7 +1122,11 @@ class Game:
         pawn_capture = (piece.kind == "P" and clicked is not None
                         and clicked.side != piece.side and legal_now)
         self.move_queue.append((piece, destination, "capture" if pawn_capture else False))
-        status = "Ordem aguardando ficar legal" if not legal_now else "Ordem adicionada a fila"
+        if (piece.kind == "K" and destination in self.board.attacked_squares(
+                piece.side, ignore=piece)):
+            status = "Rei: destino ameacado, ordem aguardando"
+        else:
+            status = "Ordem aguardando ficar legal" if not legal_now else "Ordem adicionada a fila"
         self.set_message(f"{status} ({len(self.move_queue)}).")
         self.selected = None
         if not any(p.side == "white" and p.is_moving for p in self.board.living()):

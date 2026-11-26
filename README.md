@@ -15,6 +15,8 @@ O código do jogo está em `chess_rt.py`; os atributos das peças são carregado
 
 Quando o rei branco sofre dano, o jogo pausa e limpa as ordens pendentes das brancas. Prepare sua fuga ou libere uma casa, se ele estiver cercado, e pressione **Espaço**. O dano ao rei preto não pausa o jogo; a IA prepara sua resposta automaticamente.
 
+Reis só iniciam movimentos para casas não ameaçadas; uma ordem aguardará se seu destino passar a estar sob ataque antes da execução. Ameaças novas não interrompem movimentos em curso, e projéteis já disparados continuam perigosos.
+
 Cada peça aliada parada em posição de ataque concede 13 pontos de armadura; projéteis de atacantes de valor menor que o alvo ignoram essa proteção. O rei não recebe armadura, mas pode defender outras peças; seu valor é 9999 e seus ataques nunca causam dano a peças defendidas. As peças têm os mesmos atributos de combate, mas conservam os valores de xadrez: peão 1, cavalo e bispo 3, torre 5 e rainha 9. Selecione uma peça para ver sua armadura e seus defensores em azul.
 
 Quando um peão branco chega à última fileira, escolha sua promoção no menu; a partida retoma após a escolha. A IA promove seus peões a rainha. A promoção restaura o HP e deixa o disparo pronto, mas não cancela projéteis em voo.

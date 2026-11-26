@@ -55,6 +55,8 @@ Os movimentos são baseados no xadrez:
 | Rei | Uma casa em qualquer direção, além do roque |
 | Peão | Uma casa para a frente vazia; no primeiro movimento, pode avançar duas casas vazias. Pode indicar a diagonal frontal ocupada por um inimigo |
 
+O rei só pode iniciar um movimento para uma casa que não esteja sob ataque adversário. A verificação usa as posições físicas atuais e as linhas de ataque, inclusive diagonais vazias de peões e ataques de peças em movimento. Ordens pendentes são reavaliadas ao executar e aguardam se o destino estiver ameaçado; uma ameaça que surgir depois do início não interrompe o movimento. Projéteis já disparados não são considerados nessa avaliação e ainda podem atingir o rei.
+
 Torre, bispo e rainha não atravessam outras peças; podem avançar até a última casa livre antes do bloqueio e aguardar. Uma casa ocupada por uma peça adversária pode ser indicada como destino conforme o padrão de captura da peça, mas a colisão **não captura nem causa dano**: ela bloqueia o movimento.
 
 ### Ordens das brancas

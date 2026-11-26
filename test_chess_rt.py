@@ -710,6 +710,55 @@ class MovementTests(GameTestCase):
         self.game.start_next_queued_move()
         self.assertTrue(king.is_moving and rook.is_moving)
 
+    def test_king_order_waits_for_threat_to_clear_for_both_sides(self):
+        for side in ("white", "black"):
+            with self.subTest(side=side):
+                self.game.board.pieces = []
+                self.game.move_queue = []
+                self.game.black_move_queue = []
+                self.game.active_white_order = None
+                king = self.add("K", side, 4, 4)
+                queue = self.game.move_queue if side == "white" else self.game.black_move_queue
+                queue.append((king, (3, 5), False))
+                enemy = self.add("R", "black" if side == "white" else "white", 0, 5)
+                start = (self.game.start_next_queued_move if side == "white"
+                         else self.game.start_black_capture_moves)
+                start()
+                self.assertFalse(king.is_moving)
+                self.assertEqual(len(queue), 1)
+                enemy.alive = False
+                start()
+                self.assertTrue(king.is_moving)
+
+    def test_king_continues_if_threat_appears_after_move_starts(self):
+        king = self.add("K", "white", 4, 4)
+        self.assertTrue(self.game.board.move_piece(king, (3, 5)))
+        self.add("R", "black", 0, 5)
+        self.game.update_pieces(2)
+        self.assertFalse(king.is_moving)
+        self.assertEqual((king.row, king.col), (3, 5))
+
+    def test_white_king_threatened_order_reports_waiting(self):
+        king = self.add("K", "white", 4, 4)
+        self.add("R", "black", 0, 5)
+        self.game.enqueue_player_move(king, (3, 5))
+        self.assertFalse(king.is_moving)
+        self.assertEqual(len(self.game.move_queue), 1)
+        self.assertIn("ameacado", self.game.message)
+
+    def test_white_king_alert_reprompts_if_escape_becomes_threatened(self):
+        king = self.add("K", "white", 4, 4)
+        self.game.alert_king_damage(king)
+        self.game.enqueue_player_move(king, (3, 5))
+        self.assertEqual(self.game.king_alert["phase"], "ready_escape")
+        self.add("R", "black", 0, 5)
+        self.game.paused = False
+        self.game.update(.01)
+        self.assertTrue(self.game.paused)
+        self.assertFalse(king.is_moving)
+        self.assertEqual(self.game.king_alert["phase"], "choose")
+        self.assertFalse(self.game.move_queue)
+
     def test_head_on_collision_stops_both_without_damage(self):
         white = self.add("R", "white", 4, 0)
         black = self.add("R", "black", 4, 2)
@@ -994,6 +1043,45 @@ class BoardRulesTests(unittest.TestCase):
         rook.is_moving = True
         self.assertNotIn((7, 6), self.board.legal_moves(king))
         self.assertFalse(self.board.move_piece(king, (7, 6)))
+
+    def test_king_cannot_move_to_attacked_squares_for_either_side(self):
+        for side in ("white", "black"):
+            enemy = "black" if side == "white" else "white"
+            pawn_row = 2 if enemy == "black" else 4
+            for kind, location in (("R", (0, 5)), ("Q", (0, 5)),
+                                   ("B", (1, 3)), ("N", (1, 4)),
+                                   ("P", (pawn_row, 4)), ("K", (2, 5))):
+                with self.subTest(side=side, attacker=kind):
+                    self.board.pieces = []
+                    king = self.add("K", side, 4, 4)
+                    self.add(kind, enemy, *location)
+                    self.assertIsNone(self.board.at(3, 5))
+                    self.assertNotIn((3, 5), self.board.legal_moves(king))
+                    self.assertFalse(self.board.move_piece(king, (3, 5)))
+
+    def test_king_can_move_behind_blocker_but_not_behind_own_origin(self):
+        king = self.add("K", "white", 4, 4)
+        attacker = self.add("R", "black", 4, 0)
+        self.assertNotIn((4, 5), self.board.legal_moves(king))
+        blocker = self.add("P", "white", 4, 2)
+        self.assertIn((4, 5), self.board.legal_moves(king))
+        blocker.alive = False
+        self.assertNotIn((4, 5), self.board.legal_moves(king))
+        attacker.alive = False
+        self.assertIn((4, 5), self.board.legal_moves(king))
+
+    def test_enemy_king_and_moving_knight_threaten_king_destination(self):
+        king = self.add("K", "white", 4, 4)
+        enemy = self.add("K", "black", 2, 5)
+        self.assertNotIn((3, 5), self.board.legal_moves(king))
+        enemy.alive = False
+        knight = self.add("N", "black", 1, 4)
+        knight.is_moving = True
+        knight.dest = (3, 3)
+        knight.x, knight.y = cell_center(1, 4)
+        self.assertNotIn((3, 5), self.board.legal_moves(king))
+        knight.x, knight.y = cell_center(0, 0)
+        self.assertIn((3, 5), self.board.legal_moves(king))
 
 
 class CombatTests(GameTestCase):
@@ -1464,9 +1552,13 @@ class CombatTests(GameTestCase):
         self.tick(5)
         self.assertFalse(self.game.paused)
         blockers[0].alive = False
+        self.tick(5)
+        self.assertEqual((king.row, king.col), (0, 0))
+        self.assertFalse(king.is_moving)
+        blockers[1].alive = False
         self.tick(50)
         self.assertFalse(self.game.paused)
-        self.assertEqual((king.row, king.col), (0, 1))
+        self.assertIn((king.row, king.col), ((0, 1), (1, 0)))
 
     def test_space_requires_escape_but_allows_resume_after_preparation(self):
         king = self.add("K", "white", 4, 4)
