@@ -415,7 +415,7 @@ class Game:
 
     def fire_weapons(self):
         for piece in self.board.living():
-            if piece.cooldown > 0:
+            if piece.is_moving or piece.cooldown > 0:
                 continue
             targets = self.board.shot_targets(piece)
             if not targets:
