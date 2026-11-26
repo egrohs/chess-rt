@@ -66,7 +66,7 @@ CHESS_SYMBOLS = {
     "black": {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"},
 }
 PIECE_STATS = {kind: (100, 13, 400, 1.0) for kind in KINDS}
-PIECE_VALUES = {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 9}
+PIECE_VALUES = {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 9999}
 ARMOR_PER_DEFENDER = 13
 DIRECTIONS = {
     "R": ((1, 0), (-1, 0), (0, 1), (0, -1)),
@@ -882,7 +882,9 @@ class Game:
                 self.play_sound("hit")
                 armor = self.board.armor(target)
                 damage = projectile.damage
-                if PIECE_VALUES[projectile.owner_kind] >= PIECE_VALUES[target.kind]:
+                if projectile.owner_kind == "K" and armor > 0:
+                    damage = 0
+                elif PIECE_VALUES[projectile.owner_kind] >= PIECE_VALUES[target.kind]:
                     damage = max(0, damage - armor)
                 target.hp -= damage
                 target.flash = 0.16

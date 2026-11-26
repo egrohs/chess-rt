@@ -126,7 +126,7 @@ Todas as peças têm os mesmos atributos de combate e velocidade, mas mantêm se
 |---:|---:|---:|---:|---:|
 | 100 | 13 | 400 pixels/s | 1 s | 120 pixels/s |
 
-Para a comparação de armadura, os valores são peão **1**, cavalo e bispo **3**, torre **5** e rainha **9**. O rei não tem valor material convencional no xadrez; neste jogo, usa **9** ao atacar e nunca recebe armadura.
+Para a comparação de armadura, os valores são peão **1**, cavalo e bispo **3**, torre **5** e rainha **9**. O rei não tem valor material convencional no xadrez; neste jogo, seu valor é **9999**, ele nunca recebe armadura e seus projéteis nunca causam dano a peças defendidas, independentemente do dano do projétil.
 
 ### Avanço após o último golpe
 

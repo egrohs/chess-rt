@@ -968,6 +968,28 @@ class CombatTests(GameTestCase):
         self.game.update_projectiles(.01)
         self.assertEqual(target.hp, target.max_hp - shooter.damage)
 
+    def test_king_never_damages_defended_pieces(self):
+        for side in ("white", "black"):
+            for kind in ("P", "N", "B", "R", "Q"):
+                with self.subTest(side=side, target=kind):
+                    self.game.board.pieces = []
+                    king = self.add("K", side, 0, 0)
+                    enemy_side = "black" if side == "white" else "white"
+                    target = self.add(kind, enemy_side, 4, 4)
+                    defender = self.add("R", enemy_side, 4, 2)
+                    shot = Projectile(king, target)
+                    shot.damage = 100
+                    shot.x, shot.y = target.x, target.y
+                    self.game.projectiles = [shot]
+                    self.game.update_projectiles(.01)
+                    self.assertEqual(target.hp, target.max_hp)
+                    defender.alive = False
+                    shot = Projectile(king, target)
+                    shot.x, shot.y = target.x, target.y
+                    self.game.projectiles = [shot]
+                    self.game.update_projectiles(.01)
+                    self.assertEqual(target.hp, target.max_hp - king.damage)
+
     def test_king_has_no_defenders_or_armor_but_can_defend_allies(self):
         for side in ("white", "black"):
             with self.subTest(side=side):
@@ -1337,7 +1359,7 @@ class CombatTests(GameTestCase):
             self.assertEqual((piece.max_hp, piece.damage, piece.projectile_speed,
                               piece.fire_rate), (100, 13, 400, 1.0))
             self.assertEqual(piece.speed, 120)
-        self.assertEqual(PIECE_VALUES, {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 9})
+        self.assertEqual(PIECE_VALUES, {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 9999})
 
     def test_fires_at_every_valid_target_for_each_piece(self):
         offsets = {
