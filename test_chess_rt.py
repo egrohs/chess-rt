@@ -1,15 +1,19 @@
 import os
 import unittest
+from unittest.mock import patch
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 
 import pygame
 
-from chess_rt import Game, Piece, Projectile, cell_center, PANEL_X, QUEUE_FIRST_Y
+from chess_rt import (
+    Board, Game, Piece, Projectile, cell_center, PANEL_X, QUEUE_FIRST_Y,
+    QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH,
+)
 
 
-class MovementTests(unittest.TestCase):
+class GameTestCase(unittest.TestCase):
     def setUp(self):
         self.game = Game()
         self.game.board.pieces = []
@@ -33,6 +37,8 @@ class MovementTests(unittest.TestCase):
         self.game.handle_click(cell_center(piece.row, piece.col))
         self.game.handle_click(cell_center(*destination))
 
+
+class MovementTests(GameTestCase):
     def test_rook_advances_and_resumes_after_blocker_leaves(self):
         rook = self.add("R", "white", 7, 0)
         blocker = self.add("P", "black", 7, 3)
@@ -142,6 +148,411 @@ class MovementTests(unittest.TestCase):
         self.assertEqual((king.row, king.col), (7, 6))
         self.assertEqual((rook.row, rook.col), (7, 5))
         self.assertFalse(self.game.move_queue)
+
+    def test_head_on_collision_stops_both_without_damage(self):
+        white = self.add("R", "white", 4, 0)
+        black = self.add("R", "black", 4, 2)
+        self.assertTrue(self.game.board.move_piece(white, (4, 2)))
+        self.assertTrue(self.game.board.move_piece(black, (4, 0)))
+        for _ in range(20):
+            self.game.update_pieces(.05)
+        self.assertFalse(white.is_moving or black.is_moving)
+        self.assertEqual((white.row, white.col), (4, 0))
+        self.assertEqual((black.row, black.col), (4, 2))
+        self.assertTrue(white.alive and black.alive)
+        self.assertEqual(white.hp, white.max_hp)
+        self.assertEqual(black.hp, black.max_hp)
+
+    def test_collision_with_stationary_ally_does_not_deal_damage(self):
+        rook = self.add("R", "white", 7, 0)
+        self.assertTrue(self.game.board.move_piece(rook, (7, 1)))
+        ally = self.add("P", "white", 7, 1)
+        for _ in range(20):
+            self.game.update_pieces(.05)
+        self.assertFalse(rook.is_moving)
+        self.assertEqual((rook.row, rook.col), (7, 0))
+        self.assertTrue(rook.alive and ally.alive)
+        self.assertEqual(ally.hp, ally.max_hp)
+
+    def test_knight_ignores_intermediate_collision_but_not_landing(self):
+        knight = self.add("N", "white", 7, 1)
+        self.assertTrue(self.game.board.move_piece(knight, (5, 2)))
+        intermediate = self.add("P", "black", 6, 1)
+        self.tick(10)
+        self.assertTrue(knight.is_moving)
+        landing = self.add("P", "black", 5, 2)
+        self.tick(50)
+        self.assertFalse(knight.is_moving)
+        self.assertEqual((knight.row, knight.col), (7, 1))
+        self.assertTrue(intermediate.alive and landing.alive)
+
+    def test_pawn_last_hit_advances_diagonally(self):
+        pawn = self.add("P", "white", 6, 1)
+        target = self.add("P", "black", 5, 2)
+        target.hp = 1
+        projectile = Projectile(pawn, target)
+        projectile.x, projectile.y = target.x, target.y
+        self.game.projectiles = [projectile]
+        self.game.update_projectiles(.01)
+        self.tick(60)
+        self.assertEqual((pawn.row, pawn.col), (5, 2))
+        self.assertFalse(self.game.move_queue)
+
+
+class BoardRulesTests(unittest.TestCase):
+    def setUp(self):
+        self.board = Board()
+        self.board.pieces = []
+
+    def add(self, kind, side, row, col):
+        piece = Piece(kind, side, row, col)
+        self.board.pieces.append(piece)
+        return piece
+
+    def test_initial_setup(self):
+        board = Board()
+        self.assertEqual(len(board.living()), 32)
+        for side, back, pawns in (("white", 7, 6), ("black", 0, 1)):
+            self.assertEqual("".join(board.at(back, col).kind for col in range(8)), "RNBQKBNR")
+            self.assertTrue(all(board.at(pawns, col).kind == "P"
+                                and board.at(pawns, col).side == side for col in range(8)))
+
+    def test_legal_moves_for_every_piece(self):
+        directions = {
+            "R": [(1, 0), (-1, 0), (0, 1), (0, -1)],
+            "B": [(1, 1), (1, -1), (-1, 1), (-1, -1)],
+        }
+        directions["Q"] = directions["R"] + directions["B"]
+        for kind in ("R", "B", "Q", "K", "N"):
+            with self.subTest(kind=kind):
+                self.board.pieces = []
+                piece = self.add(kind, "white", 3, 3)
+                if kind == "N":
+                    offsets = [(2, 1), (2, -1), (-2, 1), (-2, -1),
+                               (1, 2), (1, -2), (-1, 2), (-1, -2)]
+                    expected = {(3 + dr, 3 + dc) for dr, dc in offsets}
+                else:
+                    rays = directions["Q"] if kind == "K" else directions[kind]
+                    expected = {(3 + dr * n, 3 + dc * n)
+                                for dr, dc in rays for n in range(1, 2 if kind == "K" else 8)
+                                if 0 <= 3 + dr * n < 8 and 0 <= 3 + dc * n < 8}
+                self.assertEqual(set(self.board.legal_moves(piece)), expected)
+                piece.is_moving = True
+                self.assertEqual(self.board.legal_moves(piece), [])
+                piece.is_moving = False
+                piece.alive = False
+                self.assertEqual(self.board.legal_moves(piece), [])
+
+    def test_pawn_direction_double_step_and_captures(self):
+        for side, row, direction in (("white", 6, -1), ("black", 1, 1)):
+            with self.subTest(side=side):
+                self.board.pieces = []
+                pawn = self.add("P", side, row, 3)
+                enemy = self.add("P", "black" if side == "white" else "white", row + direction, 2)
+                self.add("P", side, row + direction, 4)
+                self.assertEqual(set(self.board.legal_moves(pawn)),
+                                 {(row + direction, 3), (row + 2 * direction, 3),
+                                  (enemy.row, enemy.col)})
+                pawn.has_moved = True
+                self.assertNotIn((row + 2 * direction, 3), self.board.legal_moves(pawn))
+                self.add("R", side, row + direction, 3)
+                self.assertNotIn((row + direction, 3), self.board.legal_moves(pawn))
+
+    def test_sliding_pieces_stop_at_first_piece(self):
+        rook = self.add("R", "white", 3, 3)
+        self.add("P", "white", 3, 5)
+        self.add("P", "black", 1, 3)
+        moves = set(self.board.legal_moves(rook))
+        self.assertIn((3, 4), moves)
+        self.assertNotIn((3, 5), moves)
+        self.assertNotIn((3, 6), moves)
+        self.assertIn((1, 3), moves)
+        self.assertNotIn((0, 3), moves)
+        self.assertFalse(self.board.move_piece(rook, (3, 6)))
+
+    def test_knight_jumps_over_blockers(self):
+        knight = self.add("N", "white", 3, 3)
+        self.add("P", "white", 4, 3)
+        self.add("P", "white", 4, 4)
+        self.assertIn((5, 4), self.board.legal_moves(knight))
+
+    def test_castling_conditions_and_sides(self):
+        for side, row, rook_col, king_col, rook_target in (
+                ("white", 7, 0, 2, 3), ("white", 7, 7, 6, 5),
+                ("black", 0, 0, 2, 3), ("black", 0, 7, 6, 5)):
+            with self.subTest(side=side, rook_col=rook_col):
+                self.board.pieces = []
+                king = self.add("K", side, row, 4)
+                rook = self.add("R", side, row, rook_col)
+                destination = (row, king_col)
+                self.assertIn(destination, self.board.legal_moves(king))
+                rook.has_moved = True
+                self.assertNotIn(destination, self.board.legal_moves(king))
+                rook.has_moved = False
+                king.has_moved = True
+                self.assertNotIn(destination, self.board.legal_moves(king))
+                king.has_moved = False
+                blocker = self.add("P", side, row, 3 if rook_col == 0 else 5)
+                self.assertNotIn(destination, self.board.legal_moves(king))
+                blocker.alive = False
+                self.assertTrue(self.board.move_piece(king, destination))
+                self.assertEqual(rook.dest, (row, rook_target))
+                self.assertTrue(rook.is_moving and king.is_moving)
+
+
+class CombatTests(GameTestCase):
+    def test_piece_stats(self):
+        stats = {"K": (150, 18, 370, 1.15), "Q": (105, 16, 440, .95),
+                 "R": (125, 14, 410, 1.05), "B": (90, 12, 460, .9),
+                 "N": (100, 13, 490, .85), "P": (65, 9, 400, 1.25)}
+        for kind, expected in stats.items():
+            piece = Piece(kind, "white", 0, 0)
+            self.assertEqual((piece.max_hp, piece.damage, piece.projectile_speed,
+                              piece.fire_rate), expected)
+
+    def test_fires_at_every_valid_target_for_each_piece(self):
+        offsets = {
+            "R": [(0, 3), (0, -3), (3, 0), (-3, 0)],
+            "B": [(3, 3), (3, -3), (-3, 3), (-3, -3)],
+            "Q": [(0, 3), (0, -3), (3, 0), (-3, 0),
+                  (3, 3), (3, -3), (-3, 3), (-3, -3)],
+            "N": [(2, 1), (2, -1), (-2, 1), (-2, -1),
+                  (1, 2), (1, -2), (-1, 2), (-1, -2)],
+            "K": [(0, 1), (0, -1), (1, 0), (-1, 0),
+                  (1, 1), (1, -1), (-1, 1), (-1, -1)],
+            "P": [(-1, -1), (-1, 1)],
+        }
+        for kind, directions in offsets.items():
+            with self.subTest(kind=kind):
+                self.game.board.pieces = []
+                self.game.projectiles = []
+                shooter = self.add(kind, "white", 3, 3)
+                shooter.cooldown = 0
+                targets = [self.add("P", "black", 3 + dr, 3 + dc) for dr, dc in directions]
+                self.game.fire_weapons()
+                self.assertCountEqual([p.target for p in self.game.projectiles], targets)
+                self.assertEqual(shooter.cooldown, shooter.fire_rate)
+                self.game.fire_weapons()
+                self.assertEqual(len(self.game.projectiles), len(targets))
+
+    def test_sliders_block_shots_and_knight_ignores_obstacles(self):
+        for kind, step in (("R", (0, 1)), ("B", (1, 1)), ("Q", (1, 1))):
+            with self.subTest(kind=kind):
+                self.game.board.pieces = []
+                shooter = self.add(kind, "white", 3, 3)
+                dr, dc = step
+                near = self.add("P", "black", 3 + dr, 3 + dc)
+                far = self.add("P", "black", 3 + 2 * dr, 3 + 2 * dc)
+                self.assertEqual(self.game.board.shot_targets(shooter), [near])
+                near.side = "white"
+                self.assertEqual(self.game.board.shot_targets(shooter), [])
+                near.alive = False
+                self.assertEqual(self.game.board.shot_targets(shooter), [far])
+        self.game.board.pieces = []
+        knight = self.add("N", "white", 3, 3)
+        self.add("P", "white", 4, 3)
+        target = self.add("P", "black", 5, 4)
+        self.assertEqual(self.game.board.shot_targets(knight), [target])
+
+    def test_black_pawn_shoots_forward_not_backward(self):
+        pawn = self.add("P", "black", 3, 3)
+        forward = self.add("P", "white", 4, 2)
+        self.add("P", "white", 2, 2)
+        self.assertEqual(self.game.board.shot_targets(pawn), [forward])
+
+    def test_moving_does_not_fire_but_cooldown_and_projectile_continue(self):
+        shooter = self.add("R", "white", 7, 0)
+        target = self.add("P", "black", 7, 3)
+        shooter.cooldown = .5
+        self.game.board.move_piece(shooter, (6, 0))
+        projectile = Projectile(shooter, target)
+        self.game.projectiles = [projectile]
+        self.game.update_pieces(.1)
+        self.game.update_projectiles(.1)
+        self.assertAlmostEqual(shooter.cooldown, .4)
+        self.assertGreater(projectile.x, cell_center(7, 0)[0])
+        shooter.cooldown = 0
+        self.game.fire_weapons()
+        self.assertEqual(self.game.projectiles, [projectile])
+        shooter.is_moving = False
+        self.game.fire_weapons()
+        self.assertEqual(len(self.game.projectiles), 2)
+
+    def test_damage_projectile_disappears_and_last_hit_creates_order(self):
+        shooter = self.add("R", "white", 7, 0)
+        target = self.add("P", "black", 7, 3)
+        projectile = Projectile(shooter, target)
+        projectile.x, projectile.y = target.x, target.y
+        self.game.projectiles = [projectile]
+        self.game.update_projectiles(.01)
+        self.assertEqual(target.hp, target.max_hp - shooter.damage)
+        self.assertFalse(self.game.projectiles)
+        self.assertTrue(target.alive)
+        target.hp = shooter.damage
+        projectile = Projectile(shooter, target)
+        projectile.x, projectile.y = target.x, target.y
+        self.game.projectiles = [projectile]
+        self.game.update_projectiles(.01)
+        self.assertFalse(target.alive)
+        self.assertEqual(self.game.move_queue, [(shooter, (7, 3), True)])
+        self.assertTrue(self.game.particles)
+
+    def test_projectile_vanishes_if_target_already_dead(self):
+        shooter = self.add("R", "white", 7, 0)
+        target = self.add("P", "black", 7, 3)
+        self.game.projectiles = [Projectile(shooter, target)]
+        target.alive = False
+        self.game.update_projectiles(.1)
+        self.assertFalse(self.game.projectiles)
+        self.assertFalse(self.game.move_queue)
+
+    def test_dead_attacker_does_not_receive_advance(self):
+        shooter = self.add("R", "white", 7, 0)
+        target = self.add("P", "black", 7, 3)
+        projectile = Projectile(shooter, target)
+        projectile.x, projectile.y = target.x, target.y
+        target.hp = 1
+        shooter.alive = False
+        self.game.projectiles = [projectile]
+        self.game.update_projectiles(.01)
+        self.assertFalse(target.alive)
+        self.assertFalse(self.game.move_queue)
+
+    def test_king_destruction_ends_game(self):
+        for victim_side, winner in (("white", "black"), ("black", "white")):
+            with self.subTest(victim_side=victim_side):
+                self.game.board.pieces = []
+                self.game.winner = None
+                shooter = self.add("R", winner, 3, 0)
+                king = self.add("K", victim_side, 3, 3)
+                king.hp = 1
+                projectile = Projectile(shooter, king)
+                projectile.x, projectile.y = king.x, king.y
+                self.game.projectiles = [projectile]
+                self.game.update_projectiles(.01)
+                self.assertEqual(self.game.winner, winner)
+                self.assertIsNone(self.game.selected)
+
+    def test_last_hit_by_black_creates_black_order(self):
+        shooter = self.add("R", "black", 0, 0)
+        target = self.add("P", "white", 0, 3)
+        target.hp = 1
+        projectile = Projectile(shooter, target)
+        projectile.x, projectile.y = target.x, target.y
+        self.game.projectiles = [projectile]
+        self.game.update_projectiles(.01)
+        self.assertEqual(self.game.black_move_queue, [(shooter, (0, 3), True)])
+        self.tick(80)
+        self.assertEqual((shooter.row, shooter.col), (0, 3))
+
+
+class InterfaceAndTimeTests(GameTestCase):
+    def test_initial_pause_and_space_toggle(self):
+        game = Game()
+        self.assertTrue(game.paused)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+        self.assertTrue(game.handle_events())
+        self.assertFalse(game.paused)
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+        game.handle_events()
+        self.assertTrue(game.paused)
+
+    def test_paused_simulation_freezes_movement_cooldown_shots_and_ai(self):
+        shooter = self.add("R", "white", 7, 0)
+        target = self.add("P", "black", 7, 4)
+        self.order(shooter, (6, 0))
+        projectile = Projectile(shooter, target)
+        self.game.projectiles = [projectile]
+        shooter.cooldown = .5
+        self.game.ai_timer = .5
+        self.game.paused = True
+        state = (shooter.x, shooter.y, projectile.x, projectile.y)
+        self.tick(10)
+        self.assertEqual((shooter.x, shooter.y, projectile.x, projectile.y), state)
+        self.assertEqual(shooter.cooldown, .5)
+        self.assertEqual(self.game.ai_timer, .5)
+        self.assertEqual(self.game.elapsed, 0)
+        self.game.paused = False
+        self.tick()
+        self.assertNotEqual((shooter.x, shooter.y), state[:2])
+
+    def test_delta_time_gives_same_movement_and_cooldown(self):
+        piece = self.add("R", "white", 7, 0)
+        piece.cooldown = 2
+        self.game.board.move_piece(piece, (7, 1))
+        self.game.update_pieces(.4)
+        first = (piece.x, piece.y, piece.cooldown)
+        piece.x, piece.y = cell_center(7, 0)
+        piece.cooldown = 2
+        for _ in range(4):
+            self.game.update_pieces(.1)
+        self.assertAlmostEqual(piece.x, first[0])
+        self.assertAlmostEqual(piece.y, first[1])
+        self.assertAlmostEqual(piece.cooldown, first[2])
+
+    def test_illegal_order_waits_and_can_be_cancelled(self):
+        rook = self.add("R", "white", 7, 0)
+        pawn = self.add("P", "white", 6, 4)
+        self.order(rook, (5, 1))
+        self.order(pawn, (5, 4))
+        self.tick(10)
+        self.assertFalse(rook.is_moving or pawn.is_moving)
+        self.assertEqual(len(self.game.move_queue), 2)
+        self.game.handle_click((PANEL_X + 25, QUEUE_FIRST_Y + 5))
+        self.tick()
+        self.assertTrue(pawn.is_moving)
+
+    def test_dead_piece_order_is_discarded(self):
+        rook = self.add("R", "white", 7, 0)
+        pawn = self.add("P", "white", 6, 4)
+        self.game.move_queue = [(rook, (5, 1), False), (pawn, (5, 4), False)]
+        rook.alive = False
+        self.game.start_next_queued_move()
+        self.assertTrue(pawn.is_moving)
+        self.assertEqual(len(self.game.move_queue), 1)
+
+    def test_active_order_number_and_queue_cancellation(self):
+        rook = self.add("R", "white", 7, 0)
+        pawn = self.add("P", "white", 6, 4)
+        self.order(rook, (7, 3))
+        self.order(pawn, (5, 4))
+        markers = []
+        with patch.object(self.game, "draw_order_marker", side_effect=lambda pos, n: markers.append((pos, n))):
+            self.game.draw_move_queue()
+        self.assertEqual(markers, [(cell_center(7, 3), 1), (cell_center(5, 4), 2)])
+        self.game.handle_click((PANEL_X + 25, QUEUE_FIRST_Y + 5))
+        self.assertEqual(len(self.game.move_queue), 2)
+        self.game.handle_click((PANEL_X + 25, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5))
+        self.assertEqual(len(self.game.move_queue), 1)
+        self.assertTrue(rook.is_moving)
+
+    def test_queue_pagination_and_cancellation(self):
+        pawn = self.add("P", "white", 6, 4)
+        self.game.move_queue = [(pawn, (row, 0), False) for row in range(8)]
+        self.game.handle_click((WIDTH - 70, QUEUE_NAV_Y + 5))
+        self.assertEqual(self.game.queue_offset, 2)
+        self.game.handle_click((PANEL_X + 25, QUEUE_FIRST_Y + 5 * QUEUE_ROW_HEIGHT + 5))
+        self.assertEqual(len(self.game.move_queue), 7)
+        self.assertNotIn((pawn, (7, 0), False), self.game.move_queue)
+
+    def test_ai_waits_for_timer_and_starts_legal_move(self):
+        self.add("P", "white", 6, 4)
+        black = self.add("P", "black", 1, 4)
+        self.game.ai_timer = .15
+        self.tick(2)
+        self.assertFalse(black.is_moving)
+        self.tick(2)
+        self.assertTrue(black.is_moving)
+        self.assertTrue(1.5 <= self.game.ai_timer <= 2.5)
+
+    def test_draw_and_game_over_overlay(self):
+        self.add("K", "white", 7, 4)
+        self.game.draw()
+        self.game.winner = "white"
+        self.game.draw()
+        self.game.winner = "black"
+        self.game.draw()
 
 
 if __name__ == "__main__":

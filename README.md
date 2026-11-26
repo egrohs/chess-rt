@@ -23,3 +23,11 @@ O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma pe
 | Esc | Sair |
 
 Consulte o [manual de regras](MANUAL.md) para detalhes sobre movimentos, fila, combate e diferenças em relação ao xadrez tradicional.
+
+## Testes
+
+Com `pygame-ce` instalado, execute a suíte automatizada sem abrir uma janela:
+
+```powershell
+python -m unittest -v test_chess_rt
+```
