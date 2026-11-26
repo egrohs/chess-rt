@@ -374,6 +374,47 @@ class CombatTests(GameTestCase):
         self.add("P", "white", 2, 2)
         self.assertEqual(self.game.board.shot_targets(pawn), [forward])
 
+    def test_target_leaves_and_reenters_attack_square_during_move(self):
+        shooter = self.add("R", "white", 4, 0)
+        target = self.add("P", "black", 4, 3)
+        shooter.cooldown = 0
+        self.game.fire_weapons()
+        self.assertEqual(len(self.game.projectiles), 1)
+        first_shot = self.game.projectiles[0]
+        self.assertTrue(self.game.board.move_piece(target, (5, 3)))
+        self.game.update_pieces(.42)
+        self.assertEqual((target.row, target.col), (4, 3))
+        shooter.cooldown = 0
+        self.game.fire_weapons()
+        self.assertEqual(self.game.projectiles, [first_shot])
+        self.game.update_projectiles(2)
+        self.assertEqual(target.hp, target.max_hp - shooter.damage)
+        target.x, target.y = cell_center(4, 3)
+        self.game.fire_weapons()
+        self.assertEqual(len(self.game.projectiles), 1)
+        self.assertIs(self.game.projectiles[0].target, target)
+
+    def test_target_enters_range_before_reaching_next_center(self):
+        shooter = self.add("P", "white", 4, 3)
+        target = self.add("P", "black", 2, 4)
+        shooter.cooldown = 0
+        self.assertTrue(self.game.board.move_piece(target, (3, 4)))
+        self.game.update_pieces(.42)
+        self.assertEqual((target.row, target.col), (2, 4))
+        self.game.fire_weapons()
+        self.assertEqual(len(self.game.projectiles), 1)
+        self.assertIs(self.game.projectiles[0].target, target)
+
+    def test_moving_blocker_changes_line_of_sight_at_square_boundary(self):
+        shooter = self.add("R", "white", 4, 0)
+        target = self.add("P", "black", 4, 4)
+        blocker = self.add("R", "white", 3, 2)
+        self.assertTrue(self.game.board.move_piece(blocker, (4, 2)))
+        self.assertIn(target, self.game.board.shot_targets(shooter))
+        self.game.update_pieces(.42)
+        self.assertEqual((blocker.row, blocker.col), (3, 2))
+        self.assertNotIn(target, self.game.board.shot_targets(shooter))
+
     def test_moving_does_not_fire_but_cooldown_and_projectile_continue(self):
         shooter = self.add("R", "white", 7, 0)
         target = self.add("P", "black", 7, 3)
@@ -611,7 +652,7 @@ class InterfaceAndTimeTests(GameTestCase):
         self.game.ai_timer = .15
         self.tick(2)
         self.assertFalse(black.is_moving)
-        self.tick(2)
+        self.tick()
         self.assertTrue(black.is_moving)
         self.assertTrue(1.5 <= self.game.ai_timer <= 2.5)
 

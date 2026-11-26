@@ -59,7 +59,7 @@ Uma colisão entre peças, aliadas ou adversárias, interrompe as peças em movi
 
 ## Combate à distância
 
-Peças **paradas** atiram automaticamente quando sua recarga termina e há inimigos em posições de ataque. Uma peça em movimento não dispara; projéteis já lançados continuam em direção ao alvo. A recarga continua avançando durante o movimento.
+Peças **paradas** atiram automaticamente quando sua recarga termina e há inimigos em posições de ataque. A casa atual de cada peça é determinada pela posição física de seu centro, inclusive durante o movimento. Quando um alvo sai de uma casa válida ou sua linha de visão é bloqueada, deixa de receber novos disparos; se voltar a uma posição válida, poderá ser atacado novamente. Uma peça em movimento não dispara; projéteis já lançados continuam em direção ao alvo mesmo que ele deixe a posição válida. A recarga continua avançando durante o movimento.
 
 Cada salva atinge todos os alvos disponíveis nas direções permitidas:
 

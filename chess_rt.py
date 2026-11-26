@@ -297,7 +297,15 @@ class Board:
         """Return enemies in legal attack lines; sliders stop at the first blocker."""
         if not shooter.alive:
             return []
-        row, col = shooter.row, shooter.col
+        row = int((shooter.y - BOARD_Y) // CELL)
+        col = int((shooter.x - BOARD_X) // CELL)
+        occupied = {}
+        for piece in self.living():
+            if piece is shooter:
+                continue
+            square = (int((piece.y - BOARD_Y) // CELL),
+                      int((piece.x - BOARD_X) // CELL))
+            occupied.setdefault(square, []).append(piece)
         enemies = []
         if shooter.kind in DIRECTIONS:
             limit = 1 if shooter.kind == "K" else BOARD_SIZE
@@ -306,22 +314,19 @@ class Board:
                     r, c = row + dr * step, col + dc * step
                     if not in_bounds(r, c):
                         break
-                    occupant = self.at(r, c, shooter)
-                    if occupant is not None:
-                        if occupant.side != shooter.side:
-                            enemies.append(occupant)
+                    occupants = occupied.get((r, c), [])
+                    if occupants:
+                        enemies.extend(piece for piece in occupants if piece.side != shooter.side)
                         break
         elif shooter.kind == "N":
             for dr, dc in KNIGHT_STEPS:
-                target = self.at(row + dr, col + dc)
-                if target is not None and target.side != shooter.side:
-                    enemies.append(target)
+                enemies.extend(piece for piece in occupied.get((row + dr, col + dc), [])
+                               if piece.side != shooter.side)
         elif shooter.kind == "P":
             direction = -1 if shooter.side == "white" else 1
             for dc in (-1, 1):
-                target = self.at(row + direction, col + dc)
-                if target is not None and target.side != shooter.side:
-                    enemies.append(target)
+                enemies.extend(piece for piece in occupied.get((row + direction, col + dc), [])
+                               if piece.side != shooter.side)
         return enemies
 
 
