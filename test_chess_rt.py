@@ -9,7 +9,7 @@ import pygame
 
 from chess_rt import (
     Board, Game, Piece, Projectile, cell_center, PANEL_X, QUEUE_FIRST_Y,
-    QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH,
+    QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH, KINDS, PROJECTILE_COLORS,
 )
 
 
@@ -823,6 +823,29 @@ class InterfaceAndTimeTests(GameTestCase):
         self.game.draw()
         self.game.winner = "black"
         self.game.draw()
+
+    def test_projectile_colors_and_panel_legend_match_each_piece_type(self):
+        self.assertEqual(set(PROJECTILE_COLORS), set(KINDS))
+        self.assertEqual(len(set(PROJECTILE_COLORS.values())), len(KINDS))
+        target = self.add("K", "black", 0, 0)
+        for side in ("white", "black"):
+            for kind in KINDS:
+                with self.subTest(side=side, kind=kind):
+                    shooter = self.add(kind, side, 7, 0)
+                    shot = Projectile(shooter, target)
+                    shot.x, shot.y = 100, 100
+                    shot.trail = [(80, 100)]
+                    self.game.projectiles = [shot]
+                    self.game.screen.fill((0, 0, 0))
+                    self.game.draw_effects()
+                    color = PROJECTILE_COLORS[kind]
+                    self.assertEqual(self.game.screen.get_at((100, 100))[:3], color)
+                    self.assertEqual(self.game.screen.get_at((80, 100))[:3],
+                                     tuple(int(channel * 0.65) for channel in color))
+        self.game.draw_panel()
+        for index, kind in enumerate(KINDS):
+            position = (PANEL_X + 20 + (index % 2) * 112, 500 + (index // 2) * 20)
+            self.assertEqual(self.game.screen.get_at(position)[:3], PROJECTILE_COLORS[kind])
 
     def test_chess_images_cover_all_pieces_colors_and_damage_flash(self):
         images = self.game.piece_images

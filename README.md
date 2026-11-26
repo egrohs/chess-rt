@@ -11,7 +11,7 @@ python -m pip install pygame-ce
 python chess_rt.py
 ```
 
-O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma peça branca com o botão esquerdo, escolha uma casa e pressione **Espaço** para iniciar o tempo real.
+O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma peça branca com o botão esquerdo, escolha uma casa e pressione **Espaço** para iniciar o tempo real. Os tiros têm cores distintas por tipo de peça, identificadas na legenda do painel.
 
 | Controle | Ação |
 |---|---|

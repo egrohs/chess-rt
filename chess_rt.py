@@ -41,6 +41,14 @@ KIND_NAMES = {
     "N": "Cavalo",
     "P": "Peao",
 }
+PROJECTILE_COLORS = {
+    "K": (255, 226, 85),
+    "Q": (195, 115, 255),
+    "R": (255, 155, 65),
+    "B": (100, 230, 120),
+    "N": (75, 210, 255),
+    "P": (255, 105, 135),
+}
 CHESS_SYMBOLS = {
     "white": {"K": "♔", "Q": "♕", "R": "♖", "B": "♗", "N": "♘", "P": "♙"},
     "black": {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"},
@@ -1072,10 +1080,11 @@ class Game:
                        (205, 211, 221), self.small_font)
         self.draw_text("Recarga: barra azul", PANEL_X + 16, 473,
                        (205, 211, 221), self.small_font)
-        self.draw_text("Colisoes bloqueiam movimentos.", PANEL_X + 16, 508,
-                       (205, 211, 221), self.small_font)
-        self.draw_text("Abates geram avanco automatico.", PANEL_X + 16, 531,
-                       (205, 211, 221), self.small_font)
+        for index, kind in enumerate(KINDS):
+            x = PANEL_X + 20 + (index % 2) * 112
+            y = 493 + (index // 2) * 20
+            pygame.draw.circle(self.screen, PROJECTILE_COLORS[kind], (x, y + 7), 5)
+            self.draw_text(KIND_NAMES[kind], x + 12, y, (205, 211, 221), self.small_font)
         if self.selected is not None:
             piece = self.selected
             self.draw_text(f"Selecionada: {KIND_NAMES[piece.kind]} branca",
@@ -1138,11 +1147,14 @@ class Game:
 
     def draw_effects(self):
         for projectile in self.projectiles:
+            color = PROJECTILE_COLORS[projectile.owner.kind]
+            trail_color = tuple(int(channel * 0.65) for channel in color)
             for index, point in enumerate(projectile.trail):
                 radius = max(1, 5 - index)
-                pygame.draw.circle(self.screen, (255, 192, 87), (round(point[0]), round(point[1])), radius)
-            pygame.draw.circle(self.screen, (255, 225, 142),
-                               (round(projectile.x), round(projectile.y)), 5)
+                pygame.draw.circle(self.screen, trail_color, (round(point[0]), round(point[1])), radius)
+            position = (round(projectile.x), round(projectile.y))
+            pygame.draw.circle(self.screen, BLACK, position, 7)
+            pygame.draw.circle(self.screen, color, position, 5)
         for particle in self.particles:
             ratio = max(0.0, particle.life / particle.max_life)
             color = tuple(int(channel * ratio) for channel in particle.color)

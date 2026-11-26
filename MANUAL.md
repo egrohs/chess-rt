@@ -69,14 +69,16 @@ Peças **paradas** atiram automaticamente quando sua recarga termina e há inimi
 
 Cada salva atinge todos os alvos disponíveis nas direções permitidas:
 
-| Peça | Posições de tiro |
-|---|---|
-| Torre | Horizontais e verticais |
-| Bispo | Diagonais |
-| Rainha | Horizontais, verticais e diagonais |
-| Cavalo | Casas em L, ignorando obstáculos intermediários |
-| Rei | As oito casas adjacentes |
-| Peão | As duas casas diagonais imediatamente à frente |
+Os projéteis e seus rastros têm cores conforme o tipo da peça que disparou, iguais para brancas e pretas. A legenda também aparece no painel de combate.
+
+| Peça | Cor do tiro | Posições de tiro |
+|---|---|---|
+| Torre | Laranja | Horizontais e verticais |
+| Bispo | Verde | Diagonais |
+| Rainha | Roxo | Horizontais, verticais e diagonais |
+| Cavalo | Azul-ciano | Casas em L, ignorando obstáculos intermediários |
+| Rei | Amarelo | As oito casas adjacentes |
+| Peão | Rosa | As duas casas diagonais imediatamente à frente |
 
 Nas linhas de torre, bispo e rainha, a primeira peça encontrada bloqueia a linha: se for inimiga, pode ser alvo; se for aliada, impede o disparo naquela direção. O projétil segue seu alvo depois de disparado. Ao atingir, reduz o HP pelo dano da peça atacante. Se o alvo for destruído antes do impacto, o projétil desaparece.
 
