@@ -36,15 +36,15 @@ Os movimentos são baseados no xadrez:
 | Rei | Uma casa em qualquer direção, além do roque |
 | Peão | Uma casa para a frente vazia; no primeiro movimento, pode avançar duas casas vazias. Pode indicar a diagonal frontal ocupada por um inimigo |
 
-Torre, bispo e rainha não podem iniciar um movimento atravessando outra peça. Uma casa ocupada por uma peça adversária pode ser indicada como destino conforme o padrão de captura da peça, mas a colisão **não captura nem causa dano**: ela bloqueia o movimento.
+Torre, bispo e rainha não atravessam outras peças; podem avançar até a última casa livre antes do bloqueio e aguardar. Uma casa ocupada por uma peça adversária pode ser indicada como destino conforme o padrão de captura da peça, mas a colisão **não captura nem causa dano**: ela bloqueia o movimento.
 
 ### Ordens das brancas
 
 Apenas um movimento branco é executado por vez, exceto rei e torre durante um roque. Enquanto uma peça se move, você pode selecionar outra peça parada e adicionar um destino à fila. O movimento em curso aparece com o número **1**, e as ordens seguintes são numeradas no tabuleiro e no painel.
 
-É possível enfileirar uma ordem que ainda não seja legal. Ela espera até se tornar legal e, enquanto estiver no início da fila, impede as ordens posteriores de começar. Se a peça da ordem for destruída, a ordem é descartada. Ao clicar numa casa ocupada por outra peça branca, a seleção muda para essa peça em vez de criar uma ordem para a casa.
+É possível enfileirar uma ordem que ainda não seja legal. Se a direção do movimento for válida, a peça avança pelas casas livres até encontrar um bloqueio; aguarda na última casa alcançada e retoma quando o caminho for liberado. Um cavalo espera se a casa de chegada estiver ocupada, pois seu salto não tem casas intermediárias. Uma ordem com direção inválida espera até se tornar legal. Enquanto a ordem estiver no início da fila, impede as posteriores de começar; se a peça for destruída, a ordem é descartada. Ao clicar numa casa ocupada por outra peça branca, a seleção muda para essa peça em vez de criar uma ordem para a casa.
 
-Para cancelar uma ordem pendente, clique na linha correspondente no painel lateral, identificada por **[X]**. Isso também funciona durante a pausa e para avanços automáticos que ainda não começaram. Use os botões **[<]** e **[>]** para acessar as demais ordens quando a lista for longa. O movimento já em curso não é cancelado; as ordens restantes são renumeradas automaticamente.
+Para cancelar uma ordem pendente, clique na linha correspondente no painel lateral, identificada por **[X]**. Isso também funciona durante a pausa e para avanços automáticos que ainda não começaram ou estão aguardando um caminho livre. Use os botões **[<]** e **[>]** para acessar as demais ordens quando a lista for longa. Um deslocamento já em curso não é cancelado; as ordens restantes são renumeradas automaticamente.
 
 ### Roque
 

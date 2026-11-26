@@ -222,6 +222,39 @@ class Board:
         piece.has_moved = True
         return True
 
+    def progress_step(self, piece, destination, automatic=False, pawn_capture=False):
+        """Return the next square on the intended move, or None while blocked."""
+        if not piece.alive or piece.is_moving or not in_bounds(*destination):
+            return None
+        row, col = piece.row, piece.col
+        dr, dc = destination[0] - row, destination[1] - col
+        if dr == 0 and dc == 0:
+            return None
+        if piece.kind in ("R", "B", "Q"):
+            straight = (dr == 0) != (dc == 0)
+            diagonal = abs(dr) == abs(dc)
+            if ((piece.kind == "R" and straight)
+                    or (piece.kind == "B" and diagonal)
+                    or (piece.kind == "Q" and (straight or diagonal))):
+                step = (row + (1 if dr > 0 else -1 if dr < 0 else 0),
+                        col + (1 if dc > 0 else -1 if dc < 0 else 0))
+                return step if self.at(*step, ignore=piece) is None else None
+        elif piece.kind == "P":
+            direction = -1 if piece.side == "white" else 1
+            if dc == 0 and (dr == direction or (dr == 2 * direction and not piece.has_moved)):
+                step = (row + direction, col)
+                return step if self.at(*step, ignore=piece) is None else None
+            if (pawn_capture and dr == direction and abs(dc) == 1
+                    and self.at(*destination, ignore=piece) is None):
+                return destination
+        elif destination in self.legal_moves(piece):
+            if piece.kind == "K" and abs(dc) == 2:
+                return destination
+            return destination if self.at(*destination, ignore=piece) is None else None
+        if automatic:
+            return self.capture_advance_step(piece, destination)
+        return None
+
     def capture_advance_step(self, piece, destination):
         """Find a legal, currently unoccupied route to a defeated enemy's square."""
         origin = (piece.row, piece.col)
@@ -492,7 +525,8 @@ class Game:
                 candidates.append((score, piece, destination))
         if candidates:
             _, piece, destination = max(candidates, key=lambda item: item[0])
-            self.board.move_piece(piece, destination)
+            self.black_move_queue.append((piece, destination, False))
+            self.start_black_capture_moves()
 
     def can_shoot_from(self, shooter, origin, target):
         row, col = origin
@@ -569,16 +603,16 @@ class Game:
                 self.selected = clicked
                 self.set_message(f"{KIND_NAMES[clicked.kind]} selecionado.")
                 return
-            if moving or self.move_queue or not legal_now:
-                self.move_queue.append((piece, destination, False))
-                status = "Ordem aguardando ficar legal" if not legal_now else "Ordem adicionada a fila"
-                self.set_message(f"{status} ({len(self.move_queue)}).")
-                self.selected = None
-                return
-            if self.board.move_piece(piece, destination):
-                self.set_message(f"{KIND_NAMES[piece.kind]} em movimento.")
-                self.selected = None
-                return
+            pawn_capture = (piece.kind == "P" and clicked is not None
+                            and clicked.side != piece.side
+                            and destination in self.board.legal_moves(piece))
+            self.move_queue.append((piece, destination, "capture" if pawn_capture else False))
+            status = "Ordem aguardando ficar legal" if not legal_now else "Ordem adicionada a fila"
+            self.set_message(f"{status} ({len(self.move_queue)}).")
+            self.selected = None
+            if not moving:
+                self.start_next_queued_move()
+            return
         if clicked is not None and clicked.side == "white" and not clicked.is_moving:
             self.selected = clicked
             self.set_message(f"{KIND_NAMES[clicked.kind]} selecionado.")
@@ -621,33 +655,29 @@ class Game:
         if any(piece.side == "white" and piece.is_moving for piece in self.board.living()):
             return
         while self.move_queue:
-            piece, destination, automatic = self.move_queue[0]
+            piece, destination, kind = self.move_queue[0]
             if not piece.alive:
                 self.move_queue.pop(0)
                 self.set_message("Ordem descartada: peca foi destruida.")
                 continue
             if piece.is_moving:
                 return
-            if automatic:
-                if (piece.row, piece.col) == destination:
-                    self.move_queue.pop(0)
-                    continue
-                step = self.board.capture_advance_step(piece, destination)
-                if step is not None and self.board.move_piece(
-                        piece, step, capture_destination=destination):
-                    piece.automatic_move = True
-                return
-            if destination not in self.board.legal_moves(piece):
-                return
-            self.move_queue.pop(0)
-            if self.board.move_piece(piece, destination):
-                self.set_message(f"Executando ordem: {KIND_NAMES[piece.kind]}.")
-                return
+            if (piece.row, piece.col) == destination:
+                self.move_queue.pop(0)
+                continue
+            automatic = kind is True
+            pawn_capture = kind == "capture"
+            step = self.board.progress_step(piece, destination, automatic, pawn_capture)
+            if step is not None and self.board.move_piece(
+                    piece, step, capture_destination=destination
+                    if automatic or pawn_capture else None):
+                piece.automatic_move = automatic
+            return
 
     def start_black_capture_moves(self):
         processed = set()
         for order in self.black_move_queue[:]:
-            piece, destination, _ = order
+            piece, destination, automatic = order
             if not piece.alive:
                 self.black_move_queue.remove(order)
                 continue
@@ -659,10 +689,10 @@ class Game:
             if (piece.row, piece.col) == destination:
                 self.black_move_queue.remove(order)
                 continue
-            step = self.board.capture_advance_step(piece, destination)
+            step = self.board.progress_step(piece, destination, automatic)
             if step is not None and self.board.move_piece(
-                    piece, step, capture_destination=destination):
-                piece.automatic_move = True
+                    piece, step, capture_destination=destination if automatic else None):
+                piece.automatic_move = automatic
 
     def handle_events(self):
         for event in pygame.event.get():
@@ -760,14 +790,13 @@ class Game:
             projected_positions[piece] = destination
 
     def visible_move_queue(self, active):
-        if (active is not None and active.automatic_move and self.move_queue
-                and self.move_queue[0][0] is active and self.move_queue[0][2]):
+        if (active is not None and self.move_queue
+                and self.move_queue[0][0] is active):
             return self.move_queue[1:]
         return self.move_queue
 
     def active_order_destination(self, active):
-        if (active.automatic_move and self.move_queue
-                and self.move_queue[0][0] is active and self.move_queue[0][2]):
+        if self.move_queue and self.move_queue[0][0] is active:
             return self.move_queue[0][1]
         return active.dest
 
@@ -863,11 +892,11 @@ class Game:
                                PANEL_X + 16, 645, (84, 220, 232), self.small_font)
                 line = 1
             first_number = 2 if active_move is not None else 1
-            for index, (piece, destination, automatic) in enumerate(
+            for index, (piece, destination, kind) in enumerate(
                     queued_orders[self.queue_offset:self.queue_offset + capacity],
                     start=first_number + self.queue_offset):
                 square = f"{chr(ord('a') + destination[1])}{8 - destination[0]}"
-                label = "Auto " if automatic else ""
+                label = "Auto " if kind is True else ""
                 self.draw_text(f"{index}. {label}{KIND_NAMES[piece.kind]} -> {square}  [X]",
                                PANEL_X + 16, QUEUE_FIRST_Y + line * QUEUE_ROW_HEIGHT,
                                (220, 229, 236), self.small_font)
