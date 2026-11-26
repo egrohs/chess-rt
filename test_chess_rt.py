@@ -55,6 +55,58 @@ class GameTestCase(unittest.TestCase):
 
 
 class MovementTests(GameTestCase):
+    def test_move_patterns_cover_all_piece_types_and_castling(self):
+        examples = {
+            "R": ((4, 6), (5, 5)), "B": ((5, 5), (4, 6)),
+            "Q": ((5, 5), (6, 5)), "N": ((6, 5), (5, 5)),
+            "K": ((5, 5), (6, 4)), "P": ((3, 4), (2, 5)),
+        }
+        for kind, (valid, invalid) in examples.items():
+            with self.subTest(kind=kind):
+                piece = Piece(kind, "white", 4, 4)
+                self.assertTrue(self.game.board.valid_move_pattern(piece, (4, 4), valid, False))
+                self.assertFalse(self.game.board.valid_move_pattern(piece, (4, 4), invalid, False))
+        king = Piece("K", "white", 7, 4)
+        self.assertTrue(self.game.board.valid_move_pattern(king, (7, 4), (7, 6), False))
+        self.assertFalse(self.game.board.valid_move_pattern(king, (7, 4), (7, 6), True))
+        pawn = Piece("P", "black", 1, 4)
+        self.assertTrue(self.game.board.valid_move_pattern(pawn, (1, 4), (3, 4), False))
+        self.assertFalse(self.game.board.valid_move_pattern(pawn, (1, 4), (3, 4), True))
+        self.assertTrue(self.game.board.valid_move_pattern(pawn, (1, 4), (2, 5), False))
+        self.assertFalse(self.game.board.valid_move_pattern(pawn, (1, 4), (0, 4), False))
+
+    def test_invalid_drag_is_rejected_without_affecting_other_orders(self):
+        for kind, origin, destination in (("R", (7, 0), (6, 1)),
+                                          ("P", (6, 4), (4, 5))):
+            with self.subTest(kind=kind):
+                self.game.board.pieces = []
+                self.game.move_queue = []
+                piece = self.add(kind, "white", *origin)
+                self.game.start_board_drag(cell_center(*origin))
+                self.game.board_drag["dragging"] = True
+                self.game.finish_board_drag(cell_center(*destination))
+                self.assertFalse(self.game.move_queue)
+                self.assertFalse(piece.is_moving)
+                self.assertIn("invalido", self.game.message)
+
+    def test_queued_orders_use_projected_origin_and_invalidated_orders_are_discarded(self):
+        rook = self.add("R", "white", 7, 0)
+        self.add("P", "black", 7, 1)
+        self.game.enqueue_player_move(rook, (7, 3))
+        self.game.enqueue_player_move(rook, (5, 3))
+        self.assertEqual([order[1] for order in self.game.move_queue], [(7, 3), (5, 3)])
+        self.game.move_queue.pop(0)
+        self.game.start_next_queued_move()
+        self.assertFalse(self.game.move_queue)
+        self.assertIn("descartada", self.game.message)
+
+    def test_automatic_order_with_nonstandard_direct_pattern_is_preserved(self):
+        rook = self.add("R", "white", 7, 0)
+        self.game.move_queue = [(rook, (5, 2), True)]
+        self.game.start_next_queued_move()
+        self.assertTrue(rook.is_moving)
+        self.assertEqual(self.game.move_queue[0][1], (5, 2))
+
     def test_rook_advances_and_resumes_after_blocker_leaves(self):
         rook = self.add("R", "white", 7, 0)
         blocker = self.add("P", "black", 7, 3)
@@ -817,16 +869,16 @@ class InterfaceAndTimeTests(GameTestCase):
         self.assertAlmostEqual(piece.y, first[1])
         self.assertAlmostEqual(piece.cooldown, first[2])
 
-    def test_illegal_order_waits_and_can_be_cancelled(self):
+    def test_impossible_order_is_rejected_and_other_move_proceeds(self):
         rook = self.add("R", "white", 7, 0)
         pawn = self.add("P", "white", 6, 4)
         self.order(rook, (5, 1))
+        self.assertFalse(self.game.move_queue)
+        self.assertIn("invalido", self.game.message)
         self.order(pawn, (5, 4))
         self.tick(10)
         self.assertFalse(rook.is_moving)
         self.assertTrue(pawn.is_moving)
-        self.assertEqual(len(self.game.move_queue), 2)
-        self.click_panel((PANEL_X + 25, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5))
         self.assertEqual(self.game.move_queue, [(pawn, (5, 4), False)])
 
     def test_dead_piece_order_is_discarded(self):

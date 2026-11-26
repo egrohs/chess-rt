@@ -159,6 +159,33 @@ class Board:
                 return piece
         return None
 
+    def valid_move_pattern(self, piece, origin, destination, has_moved):
+        if not in_bounds(*origin) or not in_bounds(*destination):
+            return False
+        dr, dc = destination[0] - origin[0], destination[1] - origin[1]
+        if dr == 0 and dc == 0:
+            return False
+        straight = (dr == 0) != (dc == 0)
+        diagonal = abs(dr) == abs(dc)
+        if piece.kind == "R":
+            return straight
+        if piece.kind == "B":
+            return diagonal
+        if piece.kind == "Q":
+            return straight or diagonal
+        if piece.kind == "N":
+            return (dr, dc) in KNIGHT_STEPS
+        if piece.kind == "K":
+            home_row = 7 if piece.side == "white" else 0
+            return (max(abs(dr), abs(dc)) == 1
+                    or (not has_moved and origin == (home_row, 4)
+                        and dr == 0 and abs(dc) == 2))
+        if piece.kind == "P":
+            direction = -1 if piece.side == "white" else 1
+            return ((dr == direction and abs(dc) <= 1)
+                    or (dr == 2 * direction and dc == 0 and not has_moved))
+        return False
+
     def legal_moves(self, piece, origin=None, capture_destination=None, allow_castling=True):
         if not piece.alive or piece.is_moving:
             return []
@@ -703,7 +730,16 @@ class Game:
     def enqueue_player_move(self, piece, destination):
         if not piece.alive or piece.is_moving or not in_bounds(*destination):
             return
-        if (piece.row, piece.col) == destination:
+        origin = (piece.row, piece.col)
+        has_moved = piece.has_moved
+        for queued_piece, queued_destination, _ in self.move_queue:
+            if queued_piece is piece:
+                origin = queued_destination
+                has_moved = True
+        if origin == destination:
+            return
+        if not self.board.valid_move_pattern(piece, origin, destination, has_moved):
+            self.set_message("Movimento invalido para esta peca.")
             return
         clicked = self.board.at(*destination)
         legal_now = destination in self.board.legal_moves(piece)
@@ -863,6 +899,12 @@ class Game:
                 processed.remove(piece)
                 continue
             automatic = kind is True
+            if not automatic and not self.board.valid_move_pattern(
+                    piece, (piece.row, piece.col), destination, piece.has_moved):
+                self.move_queue.pop(index)
+                self.set_message("Ordem invalida descartada da fila.")
+                processed.remove(piece)
+                continue
             pawn_capture = kind == "capture"
             step = self.board.progress_step(piece, destination, automatic, pawn_capture)
             if step is not None and self.board.move_piece(

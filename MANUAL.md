@@ -49,7 +49,9 @@ Torre, bispo e rainha não atravessam outras peças; podem avançar até a últi
 
 Apenas um movimento branco é executado por vez, exceto rei e torre durante um roque. Enquanto uma peça se move, você pode selecionar outra peça parada e adicionar um destino à fila. O movimento em curso aparece com o número **1**, e as ordens seguintes são numeradas no tabuleiro e no painel.
 
-É possível enfileirar uma ordem que ainda não seja legal. Se a direção do movimento for válida, a peça avança pelas casas livres até encontrar um bloqueio; aguarda na última casa alcançada e retoma quando o caminho for liberado. Um cavalo espera se a casa de chegada estiver ocupada, pois seu salto não tem casas intermediárias. Uma ordem com direção inválida espera até se tornar legal.
+É possível enfileirar uma ordem temporariamente bloqueada, mas ela deve seguir o padrão de movimento da peça a partir da posição prevista após suas ordens anteriores. Movimentos incompatíveis são rejeitados tanto por clique quanto por arraste. Caso uma mudança na fila torne uma ordem incompatível com a posição real da peça, ela é descartada ao chegar sua vez. Avanços automáticos após abates continuam buscando rotas com múltiplos movimentos.
+
+Se a direção do movimento for válida, a peça avança pelas casas livres até encontrar um bloqueio; aguarda na última casa alcançada e retoma quando o caminho for liberado. Um cavalo espera se a casa de chegada estiver ocupada, pois seu salto não tem casas intermediárias.
 
 Quando uma ordem não consegue avançar, o jogo procura a próxima ordem executável. Após cada deslocamento, a busca recomeça no início da fila de prioridade, para que ordens anteriores retomem assim que possível. Ordens posteriores da mesma peça não ultrapassam uma ordem bloqueada dessa peça. Se a peça for destruída, suas ordens são descartadas. Ao clicar numa casa ocupada por outra peça branca, a seleção muda para essa peça; para ordenar um movimento até ela, arraste a peça de origem e solte-a sobre a casa ocupada.
 
