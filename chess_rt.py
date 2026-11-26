@@ -335,6 +335,7 @@ class Game:
         self.queue_offset = 0
         self.queue_drag = None
         self.queue_scroll_timer = 0.0
+        self.board_drag = None
         self.black_move_queue = []
         self.projectiles = []
         self.particles = []
@@ -651,27 +652,64 @@ class Game:
             piece = self.selected
             destination = (row, col)
             legal_now = destination in self.board.legal_moves(piece)
-            moving = any(p.side == "white" and p.is_moving for p in self.board.living())
 
             if clicked is not None and clicked.side == "white" and not legal_now:
-                self.selected = clicked
-                self.set_message(f"{KIND_NAMES[clicked.kind]} selecionado.")
+                if not clicked.is_moving:
+                    self.selected = clicked
+                    self.set_message(f"{KIND_NAMES[clicked.kind]} selecionado.")
                 return
-            pawn_capture = (piece.kind == "P" and clicked is not None
-                            and clicked.side != piece.side
-                            and destination in self.board.legal_moves(piece))
-            self.move_queue.append((piece, destination, "capture" if pawn_capture else False))
-            status = "Ordem aguardando ficar legal" if not legal_now else "Ordem adicionada a fila"
-            self.set_message(f"{status} ({len(self.move_queue)}).")
-            self.selected = None
-            if not moving:
-                self.start_next_queued_move()
+            self.enqueue_player_move(piece, destination)
             return
         if clicked is not None and clicked.side == "white" and not clicked.is_moving:
             self.selected = clicked
             self.set_message(f"{KIND_NAMES[clicked.kind]} selecionado.")
         else:
             self.selected = None
+
+    def enqueue_player_move(self, piece, destination):
+        if not piece.alive or piece.is_moving or not in_bounds(*destination):
+            return
+        if (piece.row, piece.col) == destination:
+            return
+        clicked = self.board.at(*destination)
+        legal_now = destination in self.board.legal_moves(piece)
+        pawn_capture = (piece.kind == "P" and clicked is not None
+                        and clicked.side != piece.side and legal_now)
+        self.move_queue.append((piece, destination, "capture" if pawn_capture else False))
+        status = "Ordem aguardando ficar legal" if not legal_now else "Ordem adicionada a fila"
+        self.set_message(f"{status} ({len(self.move_queue)}).")
+        self.selected = None
+        if not any(p.side == "white" and p.is_moving for p in self.board.living()):
+            self.start_next_queued_move()
+
+    def start_board_drag(self, position):
+        x, y = position
+        row, col = int((y - BOARD_Y) // CELL), int((x - BOARD_X) // CELL)
+        piece = self.board.at(row, col) if in_bounds(row, col) else None
+        if piece is None or piece.side != "white" or piece.is_moving:
+            return False
+        self.board_drag = {"piece": piece, "start": position, "position": position,
+                           "dragging": False}
+        return True
+
+    def finish_board_drag(self, position):
+        drag = self.board_drag
+        self.board_drag = None
+        if drag is None:
+            return
+        if not drag["dragging"]:
+            self.handle_click(position)
+            return
+        x, y = position
+        row, col = int((y - BOARD_Y) // CELL), int((x - BOARD_X) // CELL)
+        if not in_bounds(row, col):
+            self.set_message("Destino fora do tabuleiro.")
+            return
+        piece = drag["piece"]
+        if not piece.alive or piece.is_moving:
+            self.set_message("Peca indisponivel para mover.")
+            return
+        self.enqueue_player_move(piece, (row, col))
 
     def queue_view(self):
         active = self.active_white_move()
@@ -829,6 +867,7 @@ class Game:
                 if event.key == pygame.K_l:
                     self.log_open = not self.log_open
                     self.queue_drag = None
+                    self.board_drag = None
                     continue
                 if self.log_open and event.key in (pygame.K_UP, pygame.K_DOWN,
                                                    pygame.K_PAGEUP, pygame.K_PAGEDOWN):
@@ -851,13 +890,21 @@ class Game:
             if event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 3:
                     self.selected = None
+                    self.board_drag = None
                 elif event.button == 1 and self.winner is None:
                     if not self.handle_queue_press(event.pos):
-                        self.handle_click(event.pos)
+                        if not self.start_board_drag(event.pos):
+                            self.handle_click(event.pos)
             if event.type == pygame.MOUSEMOTION and self.queue_drag is not None:
                 self.handle_queue_motion(event.pos)
+            if event.type == pygame.MOUSEMOTION and self.board_drag is not None:
+                self.board_drag["position"] = event.pos
+                start = self.board_drag["start"]
+                if math.hypot(event.pos[0] - start[0], event.pos[1] - start[1]) >= 5:
+                    self.board_drag["dragging"] = True
             if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                 self.handle_queue_release(event.pos)
+                self.finish_board_drag(event.pos)
         return True
 
     def draw_text(self, text, x, y, color=WHITE, font=None):
@@ -936,6 +983,18 @@ class Game:
             self.draw_dashed_line(start, end, (84, 220, 232), 3)
             self.draw_order_marker(end, index)
             projected_positions[piece] = destination
+
+    def draw_board_drag(self):
+        if self.board_drag is None or not self.board_drag["dragging"]:
+            return
+        piece = self.board_drag["piece"]
+        if not piece.alive:
+            return
+        position = self.board_drag["position"]
+        self.draw_dashed_line((piece.x, piece.y), position, GOLD, 2)
+        image = self.piece_images[(piece.side, piece.kind, piece.flash > 0)].copy()
+        image.set_alpha(180)
+        self.screen.blit(image, image.get_rect(center=position))
 
     def visible_move_queue(self, active):
         if active is not None and self.active_white_order is not None:
@@ -1129,6 +1188,7 @@ class Game:
         for piece in self.board.living():
             self.draw_piece(piece)
         self.draw_move_queue()
+        self.draw_board_drag()
         self.draw_effects()
         self.draw_panel()
         self.draw_overlay()

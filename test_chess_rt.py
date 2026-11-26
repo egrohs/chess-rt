@@ -572,6 +572,50 @@ class CombatTests(GameTestCase):
 
 
 class InterfaceAndTimeTests(GameTestCase):
+    def test_drag_onto_ally_queues_move_and_resumes_after_it_leaves(self):
+        rook = self.add("R", "white", 7, 0)
+        ally = self.add("P", "white", 7, 2)
+        self.game.paused = True
+        start, end = cell_center(7, 0), cell_center(7, 2)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=start))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=end, rel=(200, 0),
+                                             buttons=(1, 0, 0)))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=end))
+        self.game.handle_events()
+        self.assertEqual(self.game.move_queue, [(rook, (7, 2), False)])
+        self.assertTrue(rook.is_moving)
+        self.assertIsNone(self.game.selected)
+        self.game.paused = False
+        self.tick(40)
+        self.assertEqual((rook.row, rook.col), (7, 1))
+        self.assertFalse(rook.is_moving)
+        ally.row, ally.col = 6, 2
+        ally.x, ally.y = cell_center(6, 2)
+        self.tick(40)
+        self.assertEqual((rook.row, rook.col), (7, 2))
+        self.assertFalse(self.game.move_queue)
+
+    def test_click_changes_selection_and_drag_outside_does_not_order(self):
+        first = self.add("R", "white", 7, 0)
+        second = self.add("R", "white", 7, 2)
+        pygame.event.clear()
+        for piece in (first, second):
+            position = cell_center(piece.row, piece.col)
+            pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=position))
+            pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=position))
+        self.game.handle_events()
+        self.assertIs(self.game.selected, second)
+        self.assertFalse(self.game.move_queue)
+        start = cell_center(7, 0)
+        end = (0, 0)
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=start))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=end, rel=(-1, -1), buttons=(1, 0, 0)))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=end))
+        self.game.handle_events()
+        self.assertFalse(self.game.move_queue)
+        self.assertIn("fora", self.game.message)
+
     def test_log_records_completed_moves_and_kill_with_game_time(self):
         rook = self.add("R", "white", 7, 0)
         victim = self.add("P", "black", 7, 3)

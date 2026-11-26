@@ -13,6 +13,7 @@ A partida começa **pausada**. Pressione **Espaço** para alternar entre pausa t
 | Clique esquerdo numa peça branca parada | Seleciona a peça |
 | Clique esquerdo numa casa | Define o destino da peça selecionada |
 | Clique esquerdo em outra peça branca | Troca a seleção |
+| Arrastar uma peça branca parada até uma casa | Define o destino, mesmo se ocupado por uma aliada |
 | Clique direito | Desseleciona |
 | Clique em uma ordem no painel | Cancela o movimento pendente |
 | Arrastar uma ordem no painel | Reordena os movimentos pendentes |
@@ -48,7 +49,7 @@ Apenas um movimento branco é executado por vez, exceto rei e torre durante um r
 
 É possível enfileirar uma ordem que ainda não seja legal. Se a direção do movimento for válida, a peça avança pelas casas livres até encontrar um bloqueio; aguarda na última casa alcançada e retoma quando o caminho for liberado. Um cavalo espera se a casa de chegada estiver ocupada, pois seu salto não tem casas intermediárias. Uma ordem com direção inválida espera até se tornar legal.
 
-Quando uma ordem não consegue avançar, o jogo procura a próxima ordem executável. Após cada deslocamento, a busca recomeça no início da fila de prioridade, para que ordens anteriores retomem assim que possível. Ordens posteriores da mesma peça não ultrapassam uma ordem bloqueada dessa peça. Se a peça for destruída, suas ordens são descartadas. Ao clicar numa casa ocupada por outra peça branca, a seleção muda para essa peça em vez de criar uma ordem para a casa.
+Quando uma ordem não consegue avançar, o jogo procura a próxima ordem executável. Após cada deslocamento, a busca recomeça no início da fila de prioridade, para que ordens anteriores retomem assim que possível. Ordens posteriores da mesma peça não ultrapassam uma ordem bloqueada dessa peça. Se a peça for destruída, suas ordens são descartadas. Ao clicar numa casa ocupada por outra peça branca, a seleção muda para essa peça; para ordenar um movimento até ela, arraste a peça de origem e solte-a sobre a casa ocupada.
 
 Para cancelar uma ordem pendente, clique na linha correspondente no painel lateral, identificada por **[X]**. Isso também funciona durante a pausa e para avanços automáticos que ainda não começaram ou estão aguardando um caminho livre. Use os botões **[<]** e **[>]** para acessar as demais ordens quando a lista for longa. Um deslocamento já em curso não é cancelado; as ordens restantes são renumeradas automaticamente.
 
