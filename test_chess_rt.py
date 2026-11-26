@@ -502,6 +502,52 @@ class CombatTests(GameTestCase):
 
 
 class InterfaceAndTimeTests(GameTestCase):
+    def test_log_records_completed_moves_and_kill_with_game_time(self):
+        rook = self.add("R", "white", 7, 0)
+        victim = self.add("P", "black", 7, 3)
+        self.order(rook, (7, 2))
+        self.tick(45)
+        self.assertEqual(len(self.game.game_log), 2)
+        self.assertIn("Torre branca: a1 -> b1", self.game.game_log[0])
+        self.assertIn("Torre branca: b1 -> c1", self.game.game_log[1])
+        self.game.elapsed = 65
+        victim.hp = 1
+        projectile = Projectile(rook, victim)
+        projectile.x, projectile.y = victim.x, victim.y
+        self.game.projectiles = [projectile]
+        self.game.update_projectiles(.01)
+        self.assertEqual(self.game.game_log[-1],
+                         "[01:05] Torre branca abateu Peao preta em d1")
+
+    def test_castling_logs_both_pieces(self):
+        king = self.add("K", "white", 7, 4)
+        rook = self.add("R", "white", 7, 7)
+        self.order(king, (7, 6))
+        self.tick(60)
+        self.assertTrue(any("Rei branca: e1 -> g1" in event for event in self.game.game_log))
+        self.assertTrue(any("Torre branca: h1 -> f1" in event for event in self.game.game_log))
+
+    def test_log_overlay_navigation_and_reset(self):
+        for i in range(40):
+            self.game.log_event(f"Evento {i}")
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_l))
+        self.game.handle_events()
+        self.assertTrue(self.game.log_open)
+        self.game.draw()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_PAGEUP))
+        self.game.handle_events()
+        self.assertEqual(self.game.log_scroll, 16)
+        self.game.log_event("Novo evento")
+        self.assertEqual(self.game.log_scroll, 17)
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+        self.assertTrue(self.game.handle_events())
+        self.assertFalse(self.game.log_open)
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r))
+        self.game.handle_events()
+        self.assertEqual(self.game.game_log, [])
+        self.assertFalse(self.game.log_open)
+
     def test_initial_pause_and_space_toggle(self):
         game = Game()
         self.assertTrue(game.paused)

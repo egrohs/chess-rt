@@ -16,6 +16,7 @@ O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma pe
 | Controle | Ação |
 |---|---|
 | Espaço | Pausar ou retomar |
+| L | Abrir ou fechar o histórico da partida |
 | Clique esquerdo | Selecionar peça ou indicar destino |
 | Clique direito | Desselecionar |
 | Clique em uma ordem no painel | Cancelar movimento pendente |

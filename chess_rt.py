@@ -19,6 +19,7 @@ QUEUE_FIRST_Y = 645
 QUEUE_ROW_HEIGHT = 22
 QUEUE_ROWS = 6
 QUEUE_NAV_Y = 777
+LOG_VISIBLE_ROWS = 24
 
 BG = (20, 23, 31)
 PANEL = (29, 34, 45)
@@ -353,6 +354,9 @@ class Game:
         self.ai_timer = random.uniform(1.5, 2.5)
         self.winner = None
         self.elapsed = 0.0
+        self.game_log = []
+        self.log_open = False
+        self.log_scroll = 0
         self.message = "Selecione uma peca branca e escolha uma casa."
         self.message_timer = 5.0
 
@@ -391,6 +395,21 @@ class Game:
     def set_message(self, message):
         self.message = message
         self.message_timer = 3.5
+
+    def log_event(self, message):
+        timestamp = f"{int(self.elapsed // 60):02}:{int(self.elapsed % 60):02}"
+        self.game_log.append(f"[{timestamp}] {message}")
+        if self.log_scroll:
+            self.log_scroll += 1
+
+    @staticmethod
+    def describe_piece(piece):
+        side = "branca" if piece.side == "white" else "preta"
+        return f"{KIND_NAMES[piece.kind]} {side}"
+
+    @staticmethod
+    def square_name(row, col):
+        return f"{chr(ord('a') + col)}{8 - row}"
 
     def remove_piece(self, piece, impact=True):
         if not piece.alive:
@@ -483,6 +502,9 @@ class Game:
         self.kinetic_collisions()
         for piece in self.board.living():
             if piece.is_moving and piece.landed_this_frame and piece.dest is not None:
+                origin = self.square_name(piece.row, piece.col)
+                destination = self.square_name(*piece.dest)
+                self.log_event(f"{self.describe_piece(piece)}: {origin} -> {destination}")
                 piece.row, piece.col = piece.dest
                 piece.dest = None
                 piece.is_moving = False
@@ -529,6 +551,8 @@ class Game:
                 if target.hp <= 0:
                     row = max(0, min(BOARD_SIZE - 1, int((target.y - BOARD_Y) // CELL)))
                     col = max(0, min(BOARD_SIZE - 1, int((target.x - BOARD_X) // CELL)))
+                    self.log_event(f"{self.describe_piece(projectile.owner)} abateu "
+                                   f"{self.describe_piece(target)} em {self.square_name(row, col)}")
                     self.remove_piece(target)
                     shooter = projectile.owner
                     if shooter.alive and self.winner is None:
@@ -798,11 +822,32 @@ class Game:
                 return False
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
+                    if self.log_open:
+                        self.log_open = False
+                        continue
                     return False
+                if event.key == pygame.K_l:
+                    self.log_open = not self.log_open
+                    self.queue_drag = None
+                    continue
+                if self.log_open and event.key in (pygame.K_UP, pygame.K_DOWN,
+                                                   pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+                    delta = LOG_VISIBLE_ROWS if event.key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN) else 1
+                    if event.key in (pygame.K_DOWN, pygame.K_PAGEDOWN):
+                        delta = -delta
+                    self.log_scroll = max(0, min(max(0, len(self.game_log) - LOG_VISIBLE_ROWS),
+                                                 self.log_scroll + delta))
+                    continue
                 if event.key == pygame.K_SPACE and self.winner is None:
                     self.paused = not self.paused
                 if event.key == pygame.K_r:
                     self.__init__()
+            if self.log_open and event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP,
+                                                pygame.MOUSEMOTION, pygame.MOUSEWHEEL):
+                if event.type == pygame.MOUSEWHEEL:
+                    self.log_scroll = max(0, min(max(0, len(self.game_log) - LOG_VISIBLE_ROWS),
+                                                 self.log_scroll + event.y))
+                continue
             if event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 3:
                     self.selected = None
@@ -957,13 +1002,14 @@ class Game:
             "ESPACO  Pausar / executar",
             "Clique  Selecionar / mover",
             "Botao direito  Desselecionar",
-            "R  Reiniciar     ESC  Sair",
+            "L  Historico    R  Reiniciar",
+            "ESC  Sair",
         ]
         for index, line in enumerate(controls):
             self.draw_text(line, PANEL_X + 16, 299 + index * 24,
                            (205, 211, 221), self.small_font)
-        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 407), (WIDTH - 28, 407), 1)
-        self.draw_text("COMBATE", PANEL_X + 16, 423, GOLD, self.small_font)
+        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 423), (WIDTH - 28, 423), 1)
+        self.draw_text("COMBATE", PANEL_X + 16, 432, GOLD, self.small_font)
         self.draw_text("HP: barra verde / amarela / vermelha", PANEL_X + 16, 450,
                        (205, 211, 221), self.small_font)
         self.draw_text("Recarga: barra azul", PANEL_X + 16, 473,
@@ -1056,6 +1102,27 @@ class Game:
             sub = self.font.render(subtitle + "  Pressione R para reiniciar.", True, WHITE)
             self.screen.blit(sub, sub.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 20)))
 
+    def draw_game_log(self):
+        shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        shade.fill((8, 10, 15, 215))
+        self.screen.blit(shade, (0, 0))
+        rect = pygame.Rect(BOARD_X + 55, BOARD_Y + 45, BOARD_PIXELS - 110, 690)
+        pygame.draw.rect(self.screen, PANEL, rect, border_radius=12)
+        pygame.draw.rect(self.screen, BLUE, rect, 2, border_radius=12)
+        self.draw_text("HISTORICO DA PARTIDA", rect.x + 24, rect.y + 20, GOLD, self.font)
+        self.draw_text("L / ESC: fechar   Setas, Page Up/Down ou roda: navegar",
+                       rect.x + 24, rect.y + 50, (180, 193, 210), self.small_font)
+        end = max(0, len(self.game_log) - self.log_scroll)
+        start = max(0, end - LOG_VISIBLE_ROWS)
+        entries = self.game_log[start:end]
+        if not entries:
+            self.draw_text("Nenhum movimento ou abate registrado.", rect.x + 24, rect.y + 88,
+                           (180, 193, 210), self.font)
+        for index, entry in enumerate(entries):
+            self.draw_text(entry, rect.x + 24, rect.y + 88 + index * 23, WHITE, self.font)
+        self.draw_text(f"Eventos {start + 1 if entries else 0}-{end} / {len(self.game_log)}",
+                       rect.x + 24, rect.bottom - 35, (180, 193, 210), self.small_font)
+
     def draw(self):
         self.screen.fill(BG)
         self.draw_board()
@@ -1065,6 +1132,8 @@ class Game:
         self.draw_effects()
         self.draw_panel()
         self.draw_overlay()
+        if self.log_open:
+            self.draw_game_log()
         pygame.display.flip()
 
     def run(self):
