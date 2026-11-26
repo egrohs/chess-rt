@@ -120,13 +120,15 @@ Cada defensor concede **13 pontos de armadura**, que reduzem o dano de **cada** 
 
 Ao selecionar uma peça, o painel mostra seu valor e sua armadura, e linhas azuis mostram seus defensores. Um único defensor anula o dano de cada projétil de 13 pontos cujo atacante tenha valor igual ou maior; defensores adicionais concedem mais 13 pontos cada. Um impacto que cause zero de dano não ativa a pausa de rei atingido.
 
-Todas as peças têm os mesmos atributos de combate e velocidade, mas mantêm seus padrões próprios de movimento e ataque:
+Os atributos iniciais são carregados de `assets/piece_stats.csv` ao iniciar o jogo. Com o arquivo fornecido, todas as peças têm os mesmos atributos de combate e velocidade, mas mantêm seus padrões próprios de movimento e ataque:
 
 | HP | Dano por projétil | Velocidade do projétil | Recarga | Velocidade de movimento |
 |---:|---:|---:|---:|---:|
 | 100 | 13 | 400 pixels/s | 1 s | 120 pixels/s |
 
 Para a comparação de armadura, os valores são peão **1**, cavalo e bispo **3**, torre **5** e rainha **9**. O rei não tem valor material convencional no xadrez; neste jogo, seu valor é **9999**, ele nunca recebe armadura e seus projéteis nunca causam dano a peças defendidas, independentemente do dano do projétil.
+
+O CSV tem uma linha para cada tipo: `K` (rei), `Q` (rainha), `R` (torre), `B` (bispo), `N` (cavalo) e `P` (peão). As colunas são `hp`, `damage`, `projectile_speed` (pixels/s), `cooldown` (segundos), `movement_speed` (pixels/s) e `value`. HP deve ser inteiro positivo; dano e valor, inteiros não negativos; velocidades e recarga, números positivos e finitos. Alterações são carregadas ao reiniciar o programa e também se aplicam à promoção. Movimento, ataque e efeitos especiais continuam definidos pelas regras do jogo; a armadura por defensor permanece em 13. Um arquivo ausente ou inválido impede o início e informa o erro.
 
 ### Avanço após o último golpe
 

@@ -1,6 +1,8 @@
 import os
+import tempfile
 import warnings
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -12,8 +14,78 @@ from chess_rt import (
     Board, Game, Piece, Projectile, cell_center, PANEL_X, QUEUE_FIRST_Y,
     QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH, KINDS, PROJECTILE_COLORS,
     LIGHT_SQUARE, DARK_SQUARE, LOG_BUTTON_RECT, LOG_CLOSE_RECT, LOG_PREVIEW_ROWS,
-    BOARD_X, BOARD_Y, CELL, PROMOTION_BOXES, PIECE_STATS, PIECE_VALUES,
+    BOARD_X, BOARD_Y, CELL, PROMOTION_BOXES, PIECE_STATS, PIECE_SPEEDS, PIECE_VALUES,
+    load_piece_stats,
 )
+
+
+class PieceConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.path = Path(self.directory.name) / "piece_stats.csv"
+        self.csv = (
+            "kind,hp,damage,projectile_speed,cooldown,movement_speed,value\n"
+            "K,100,13,400,1,120,9999\n"
+            "Q,240,21,350,2.5,75,9\n"
+            "R,100,13,400,1,120,5\n"
+            "B,100,13,400,1,120,12\n"
+            "N,100,13,400,1,120,3\n"
+            "P,100,13,400,1,120,1\n"
+        )
+
+    def test_loads_configured_values_for_both_sides_and_promotions(self):
+        self.path.write_text(self.csv, encoding="utf-8")
+        stats, speeds, values = load_piece_stats(self.path)
+        self.assertEqual(stats["Q"], (240, 21, 350, 2.5))
+        self.assertEqual(speeds["Q"], 75)
+        self.assertEqual(values["Q"], 9)
+        self.assertEqual(values["B"], 12)
+        with patch.dict(PIECE_STATS, stats), patch.dict(PIECE_SPEEDS, speeds), \
+                patch.dict(PIECE_VALUES, values):
+            for side in ("white", "black"):
+                piece = Piece("Q", side, 4, 4)
+                self.assertEqual((piece.hp, piece.damage, piece.projectile_speed,
+                                  piece.fire_rate, piece.speed), (240, 21, 350, 2.5, 75))
+            game = Game()
+            try:
+                pawn = Piece("P", "white", 0, 3)
+                game.promote_pawn(pawn, "Q")
+                self.assertEqual((pawn.hp, pawn.damage, pawn.projectile_speed,
+                                  pawn.fire_rate, pawn.speed), (240, 21, 350, 2.5, 75))
+                shooter = Piece("B", "black", 0, 0)
+                target = Piece("Q", "white", 4, 4)
+                defender = Piece("R", "white", 4, 2)
+                game.board.pieces = [shooter, target, defender]
+                shot = Projectile(shooter, target)
+                shot.x, shot.y = target.x, target.y
+                game.projectiles = [shot]
+                game.update_projectiles(.01)
+                self.assertEqual(target.hp, 240)
+                self.assertIn("Valor: 12", game.piece_info_lines(shooter)[0])
+            finally:
+                pygame.quit()
+
+    def test_invalid_configuration_reports_error(self):
+        cases = (
+            self.csv.replace("kind,hp,", "type,hp,"),
+            self.csv + "P,100,13,400,1,120,1\n",
+            self.csv.replace("P,100,13,400,1,120,1\n", ""),
+            self.csv.replace("Q,240,21", "X,240,21"),
+            self.csv.replace("Q,240,21", "Q,bad,21"),
+            self.csv.replace("Q,240,21,350,2.5", "Q,240,21,350,0"),
+            self.csv.replace("Q,240,21,350,2.5", "Q,240,21,nan,2.5"),
+            self.csv.replace("Q,240,21,350,2.5,75,9", "Q,240,21,350,2.5,75,9,extra"),
+        )
+        for contents in cases:
+            with self.subTest(contents=contents):
+                self.path.write_text(contents, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "piece_stats.csv"):
+                    load_piece_stats(self.path)
+
+    def test_missing_configuration_raises_error(self):
+        with self.assertRaises(FileNotFoundError):
+            load_piece_stats(self.path)
 
 
 class GameTestCase(unittest.TestCase):

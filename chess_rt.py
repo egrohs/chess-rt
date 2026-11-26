@@ -1,3 +1,4 @@
+import csv
 import math
 import random
 import sys
@@ -29,7 +30,8 @@ PROMOTION_KINDS = ("Q", "R", "B", "N")
 PROMOTION_BOXES = tuple(pygame.Rect(BOARD_X + 135 + index * 135,
                                    BOARD_Y + 350, 120, 110)
                         for index in range(4))
-SFX_DIR = Path(__file__).resolve().parent / "assets" / "sfx"
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+SFX_DIR = ASSETS_DIR / "sfx"
 SFX_FILES = {"move": "move.mp3", "capture": "capture.mp3", "hit": "arrow.mp3",
              "checkmate": "Checkmate.mp3"}
 
@@ -65,8 +67,41 @@ CHESS_SYMBOLS = {
     "white": {"K": "♔", "Q": "♕", "R": "♖", "B": "♗", "N": "♘", "P": "♙"},
     "black": {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"},
 }
-PIECE_STATS = {kind: (100, 13, 400, 1.0) for kind in KINDS}
-PIECE_VALUES = {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 9999}
+def load_piece_stats(path):
+    fields = ("kind", "hp", "damage", "projectile_speed", "cooldown",
+              "movement_speed", "value")
+    stats, speeds, values = {}, {}, {}
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        if reader.fieldnames != list(fields):
+            raise ValueError(f"{path}: cabecalho invalido; esperado: {', '.join(fields)}")
+        for row in reader:
+            kind = row["kind"]
+            if kind not in KINDS or kind in stats:
+                raise ValueError(f"{path}:{reader.line_num}: tipo desconhecido ou duplicado: {kind!r}")
+            try:
+                hp = int(row["hp"])
+                damage = int(row["damage"])
+                projectile_speed = float(row["projectile_speed"])
+                cooldown = float(row["cooldown"])
+                movement_speed = float(row["movement_speed"])
+                value = int(row["value"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{path}:{reader.line_num}: atributo numerico invalido") from exc
+            if (None in row or hp <= 0 or damage < 0 or value < 0
+                    or not all(math.isfinite(number) and number > 0
+                               for number in (projectile_speed, cooldown, movement_speed))):
+                raise ValueError(f"{path}:{reader.line_num}: atributos fora dos limites permitidos")
+            stats[kind] = (hp, damage, projectile_speed, cooldown)
+            speeds[kind] = movement_speed
+            values[kind] = value
+    missing = set(KINDS) - stats.keys()
+    if missing:
+        raise ValueError(f"{path}: tipos ausentes: {', '.join(sorted(missing))}")
+    return stats, speeds, values
+
+
+PIECE_STATS, PIECE_SPEEDS, PIECE_VALUES = load_piece_stats(ASSETS_DIR / "piece_stats.csv")
 ARMOR_PER_DEFENDER = 13
 DIRECTIONS = {
     "R": ((1, 0), (-1, 0), (0, 1), (0, -1)),
@@ -97,7 +132,7 @@ class Piece:
         self.x, self.y = cell_center(row, col)
         self.dest = None
         self.is_moving = False
-        self.speed = 120.0
+        self.speed = PIECE_SPEEDS[kind]
         self.radius = 24.0
         self.max_hp, self.damage, self.projectile_speed, self.fire_rate = PIECE_STATS[kind]
         self.hp = float(self.max_hp)
@@ -526,6 +561,7 @@ class Game:
             raise ValueError("Promocao invalida.")
         piece.kind = kind
         piece.max_hp, piece.damage, piece.projectile_speed, piece.fire_rate = PIECE_STATS[kind]
+        piece.speed = PIECE_SPEEDS[kind]
         piece.hp = float(piece.max_hp)
         piece.cooldown = 0.0
         piece.flash = 0.0
