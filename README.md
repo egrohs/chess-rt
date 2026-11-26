@@ -1,103 +1,101 @@
-# Xadrez Tático em Tempo Real
+# Real-Time Tactical Chess
 
-Um jogo de xadrez para um jogador, com pausa tática, movimentos contínuos e combate automático à distância. Você controla as peças brancas contra as pretas, controladas pelo computador. A partida começa pausada; vence quem destruir o rei adversário.
+A single-player chess game with tactical pause, continuous movement, and automatic ranged combat. You control the white pieces against the computer-controlled black pieces. The game begins paused; whoever destroys the opposing king wins.
 
-## Instalação e execução
+## Installation and running
 
-É necessário ter Python 3, `pygame-ce` e uma fonte de sistema com símbolos de xadrez, como Segoe UI Symbol, DejaVu Sans ou Symbola. As imagens das peças são geradas a partir desses símbolos. Os efeitos sonoros ficam em `assets/sfx`, junto ao jogo.
+Python 3, `pygame-ce`, and a system font with chess symbols, such as Segoe UI Symbol, DejaVu Sans, or Symbola, are required. Piece images are generated from these symbols. Sound effects are stored in `assets/sfx` alongside the game.
 
 ```powershell
 python -m pip install pygame-ce
 python chess_rt.py
 ```
 
-O código do jogo está em `chess_rt.py`; os atributos das peças são carregados de `assets/piece_stats.csv` ao iniciar. Para jogar, selecione uma peça branca com o botão esquerdo, escolha uma casa e pressione **Espaço** para iniciar o tempo real. Os tiros têm cores distintas por tipo de peça, identificadas na legenda do painel.
+The game code is in `chess_rt.py`; piece attributes are loaded from `assets/piece_stats.csv` at startup. To play, select a white piece with the left mouse button, choose a square, and press **Space** to start real-time play. Projectiles have distinct colors for each piece type, identified in the panel legend.
 
-Antes da partida, escolha até três cartas de magia, cada uma com um uso. Desvio move uma peça inimiga para uma casa legal; Escudo, Aceleração e Silêncio aplicam efeitos temporários. Use as cartas pelo painel ou por **F1–F3**, inclusive durante a pausa. Seus parâmetros ficam em `assets/spells.csv`; consulte o manual para regras e alvos.
+Before the game, choose up to three spell cards, each with one use. Diversion moves an enemy piece to a legal square; Shield, Haste, and Silence apply temporary effects. Use cards through the panel or **F1–F3**, including while paused. Their parameters are in `assets/spells.csv`; see the manual for rules and targets.
 
-Quando o rei branco sofre dano, o jogo pausa e limpa as ordens pendentes das brancas. Prepare sua fuga ou libere uma casa, se ele estiver cercado, e pressione **Espaço**. O dano ao rei preto não pausa o jogo; a IA prepara sua resposta automaticamente.
+When the white king takes damage, the game pauses and clears White's pending orders. Prepare an escape or free a square if the king is surrounded, then press **Space**. Damage to the black king does not pause the game; the AI automatically prepares its response.
 
-Reis só iniciam movimentos para casas não ameaçadas; uma ordem aguardará se seu destino passar a estar sob ataque antes da execução. Ameaças novas não interrompem movimentos em curso, e projéteis já disparados continuam perigosos.
+Kings only start moves to unattacked squares; an order waits if its destination comes under attack before execution. New threats do not interrupt moves already in progress, and projectiles already fired remain dangerous.
 
-Cada peça aliada parada em posição de ataque concede 13 pontos de armadura; projéteis de atacantes de valor menor que o alvo ignoram essa proteção. O rei não recebe armadura, mas pode defender outras peças; seu valor é 9999 e seus ataques nunca causam dano a peças defendidas. As peças têm os mesmos atributos de combate, mas conservam os valores de xadrez: peão 1, cavalo e bispo 3, torre 5 e rainha 9. Selecione uma peça para ver sua armadura e seus defensores em azul.
+Each stationary allied piece in an attacking position grants 13 armor; projectiles from attackers of lower value than the target ignore this protection. The king receives no armor but can defend other pieces; its value is 9999, and its attacks never damage defended pieces. Pieces have the same combat attributes but retain their chess values: pawn 1, knight and bishop 3, rook 5, and queen 9. Select a piece to see its armor and its defenders in blue.
 
-Quando um peão branco chega à última fileira, escolha sua promoção no menu; a partida retoma após a escolha. A IA promove seus peões a rainha. A promoção restaura o HP e deixa o disparo pronto, mas não cancela projéteis em voo.
+When a white pawn reaches the last rank, choose its promotion in the menu; play resumes after the choice. The AI promotes its pawns to queens. Promotion restores HP and readies the piece's shot, but does not cancel projectiles in flight.
 
-| Controle | Ação |
+| Control | Action |
 |---|---|
-| Passar o mouse sobre uma peça | Consultar atributos e efeitos atuais |
-| Espaço | Pausar ou retomar |
-| Promoção: clique ou 1–4 | Escolher rainha, torre, bispo ou cavalo |
-| L | Abrir ou fechar o histórico da partida |
-| VER TUDO [L] no painel | Abrir o histórico completo |
-| Clique esquerdo | Selecionar peça ou indicar destino |
-| Arrastar a partir da casa de uma peça branca | Definir destino, inclusive uma casa ocupada por aliada |
-| Clique direito | Desselecionar |
-| Clique em uma ordem no painel | Cancelar movimento pendente |
-| Arrastar uma ordem no painel | Reordenar movimentos pendentes |
-| Roda do mouse sobre a fila ou `[<]` / `[>]` | Navegar pela fila |
-| R | Reiniciar a partida |
-| Esc | Sair |
+| Hover over a piece | View its current attributes and effects |
+| Space | Pause or resume |
+| Promotion: click or 1–4 | Choose queen, rook, bishop, or knight |
+| L | Open or close the game log |
+| **VER TUDO [L]** in the panel | Open the complete log |
+| Left click | Select a piece or choose a destination |
+| Drag from a white piece's square | Choose a destination, including a square occupied by an ally |
+| Right click | Clear selection |
+| Click an order in the panel | Cancel a pending move |
+| Drag an order in the panel | Reorder pending moves |
+| Mouse wheel over the queue or `[<]` / `[>]` | Navigate the queue |
+| R | Restart the game |
+| Esc | Exit |
 
-Consulte o [manual de regras](MANUAL.md) para detalhes sobre movimentos, fila, combate e diferenças em relação ao xadrez tradicional.
+See the [English rules manual](MANUAL_EN.md) or the [Portuguese rules manual](MANUAL.md) for details on movement, the queue, combat, and differences from traditional chess.
 
-O painel mostra os eventos recentes; o histórico completo fica disponível durante e após a partida. Ele é mantido em memória e apagado ao reiniciar.
+The panel shows recent events; the complete log is available during and after the game. It is kept in memory and cleared on restart.
 
-Ordens que não conseguem avançar aparecem como **AGUARDA**, com o tempo de bloqueio em segundos de jogo. Elas continuam na fila até poderem avançar ou serem canceladas.
+Orders that cannot advance appear as **AGUARDA** (“waiting”), with their blocked time in game seconds. They remain in the queue until they can advance or are canceled.
 
-Os arquivos `move.mp3`, `arrow.mp3`, `capture.mp3` e `Checkmate.mp3` são usados respectivamente ao chegar ao destino de uma ordem de movimento, atingir uma peça, abater uma peça e terminar a partida. Impactos bloqueados pela armadura também reproduzem o som. Se algum arquivo ou dispositivo de áudio estiver indisponível, o jogo continua e exibe um aviso no console; se o som de fim de partida não puder ser carregado, usa o de captura.
+The files `move.mp3`, `arrow.mp3`, `capture.mp3`, and `Checkmate.mp3` are used respectively when a piece reaches the destination of a move order, a projectile hits a piece, a piece is defeated, and the game ends. Impacts blocked by armor also play a sound. If an audio file or device is unavailable, the game continues and displays a warning in the console; if the end-of-game sound cannot be loaded, the capture sound is used.
 
-## Testes
+## Tests
 
-Com `pygame-ce` instalado, execute a suíte automatizada sem abrir uma janela:
+With `pygame-ce` installed, run the automated suite without opening a window:
 
 ```powershell
 python -m unittest -v test_chess_rt
 ```
-## Goods
-Mover não ataca cria um ótimo dilema!
 
-Move instantâneo na captura pode não ser bom pq ignora o dano durante o Path.
+## Goods
+
+Not attacking while moving creates a great dilemma!
+
+Instant movement on capture may not be good because it ignores damage along the path.
 
 ## Steam tags
+
 Singleplayer
 Bullet hell
-2d
+2D
 Real time with pause
 Strategy
-Tático combat
+Tactical combat
 Chess
 Roguelike?
 Indie
 Action?
 Puzzle
-Free tô play
+Free to play
 Fantasy
 Combat?
 
 ## TODO
 
+How should en passant and checkmate be handled? Neither is currently implemented.
 
-Como tratar o enpassant, e o mate??? hoje não trata.
+Map editor with FEN import.
 
-Map editor com fen import.
+Fantasy theme with ranged characters.
 
-Tema fantasia com personagens de longo ranged.
+Add sounds.
 
-Colocar sons.
+Buy upgrades with chess puzzles. Upgrades are equipped before the game for combat.
 
-Comprar upgs com puzzles chess. Upgs são no pré jogo, se equipando pro combate.
+Do kills grant coins? What would they be used for?
 
-Abates dão moedas? Pra que seria?
+Multiplayer.
 
-multiplayer.
+Balancing: start with the same HP, movement speed, and shot speed for all pieces.
 
-Balanceamento: iniciar com mesmo Hp, move e short speed igual pra todas peças.
-
-1. Evitar impasses na disputa por casas. Hoje a primeira peça reserva o destino, mas a outra pode esperar indefinidamente depois que a casa é ocupada. 
-Uma regra de recuo ou desvio após alguns segundos daria mais fluidez.
-2. Revisar o avanço automático após abate. A prioridade torna o último golpe recompensador, mas pode levar uma peça para uma posição perigosa e 
-invalidar ordens planejadas. Poder cancelar esse avanço — como já é possível na fila — é importante; uma opção para desativá-lo por peça também daria 
-mais controle.
-3. Diferenciar melhor os papéis das peças. Por exemplo, torres poderiam ter mais alcance e recarga lenta; cavalos, mobilidade e dano de emboscada;
-peões, menos dano individual, mas eficiência em conjunto. Isso tornaria a escolha da peça tão importante quanto a posição.
+1. Avoid deadlocks when competing for squares. Currently the first piece reserves the destination, but the other can wait indefinitely after the square is occupied. A retreat or diversion rule after a few seconds could improve flow.
+2. Review automatic advance after a kill. Priority makes the last hit rewarding, but can lead a piece into a dangerous position and invalidate planned orders. Being able to cancel the advance—as already possible in the queue—is important; an option to disable it per piece would provide more control.
+3. Differentiate the roles of pieces more clearly. For example, rooks could have greater range and slower reloads; knights, mobility and ambush damage; pawns, less individual damage but greater efficiency together. This would make piece choice as important as positioning.
