@@ -443,6 +443,16 @@ class Game:
         if self.log_scroll:
             self.log_scroll += 1
 
+    def enqueue_capture_advance(self, piece, destination):
+        queue = self.move_queue if piece.side == "white" else self.black_move_queue
+        index = 0
+        while index < len(queue) and (queue[index][2] is True
+                                       or queue[index] is self.active_white_order):
+            index += 1
+        queue.insert(index, (piece, destination, True))
+        if piece.side == "white":
+            self.set_message("Abate: avanco prioritario adicionado a fila.")
+
     @staticmethod
     def describe_piece(piece):
         side = "branca" if piece.side == "white" else "preta"
@@ -591,10 +601,7 @@ class Game:
                     self.remove_piece(target)
                     shooter = projectile.owner
                     if shooter.alive and self.winner is None:
-                        queue = self.move_queue if shooter.side == "white" else self.black_move_queue
-                        queue.append((shooter, (row, col), True))
-                        if shooter.side == "white":
-                            self.set_message("Abate: avanco automatico adicionado a fila.")
+                        self.enqueue_capture_advance(shooter, (row, col))
             elif distance:
                 projectile.x += dx / distance * travel
                 projectile.y += dy / distance * travel
@@ -851,6 +858,9 @@ class Game:
             return
         if drag["dragging"]:
             target_order = self.move_queue[target]
+            if (drag["order"][2] is True) != (target_order[2] is True):
+                self.set_message("Avancos por abate tem prioridade.")
+                return
             order = self.move_queue.pop(source)
             target = next(i for i, candidate in enumerate(self.move_queue)
                           if candidate is target_order) if target_order is not order else source

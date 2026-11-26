@@ -255,6 +255,71 @@ class MovementTests(GameTestCase):
         self.assertEqual((rook.row, rook.col), (7, 4))
         self.assertFalse(self.game.move_queue)
 
+    def test_capture_advance_priority_waits_for_active_move_without_teleport(self):
+        active = self.add("R", "white", 7, 0)
+        waiting = self.add("P", "white", 6, 4)
+        shooter = self.add("R", "white", 4, 0)
+        victim = self.add("P", "black", 4, 3)
+        self.order(active, (7, 1))
+        self.order(waiting, (5, 4))
+        active_order = self.game.active_white_order
+        victim.hp = 1
+        projectile = Projectile(shooter, victim)
+        projectile.x, projectile.y = victim.x, victim.y
+        self.game.projectiles = [projectile]
+        self.game.update_projectiles(.01)
+        self.assertIs(self.game.active_white_order, active_order)
+        self.assertEqual((shooter.x, shooter.y), cell_center(4, 0))
+        self.assertFalse(shooter.is_moving)
+        self.assertEqual([o[0] for o in self.game.move_queue], [active, shooter, waiting])
+        self.tick(18)
+        self.assertTrue(shooter.is_moving)
+        self.assertFalse(waiting.is_moving)
+        self.assertEqual((shooter.row, shooter.col), (4, 0))
+        self.tick(100)
+        self.assertEqual((shooter.row, shooter.col), (4, 3))
+        self.assertEqual((waiting.row, waiting.col), (5, 4))
+
+    def test_capture_priority_fifo_and_reordering_stays_within_priority(self):
+        first = self.add("R", "white", 7, 0)
+        second = self.add("R", "white", 7, 2)
+        manual_piece = self.add("P", "white", 6, 4)
+        manual = (manual_piece, (5, 4), False)
+        self.game.move_queue = [manual]
+        self.game.enqueue_capture_advance(first, (6, 0))
+        self.game.enqueue_capture_advance(second, (6, 2))
+        self.assertEqual([o[0] for o in self.game.move_queue], [first, second, manual_piece])
+        x = PANEL_X + 25
+        self.drag_panel((x, QUEUE_FIRST_Y + 5),
+                        (x, QUEUE_FIRST_Y + 2 * QUEUE_ROW_HEIGHT + 5))
+        self.assertEqual([o[0] for o in self.game.move_queue], [first, second, manual_piece])
+        self.assertIn("prioridade", self.game.message)
+        self.drag_panel((x, QUEUE_FIRST_Y + QUEUE_ROW_HEIGHT + 5),
+                        (x, QUEUE_FIRST_Y + 5))
+        self.assertEqual([o[0] for o in self.game.move_queue], [second, first, manual_piece])
+        self.click_panel((x, QUEUE_FIRST_Y + 5))
+        self.assertEqual([o[0] for o in self.game.move_queue], [first, manual_piece])
+
+    def test_black_capture_advance_precedes_pending_order_for_same_piece(self):
+        rook = self.add("R", "black", 0, 0)
+        self.game.black_move_queue = [(rook, (0, 3), False)]
+        self.game.enqueue_capture_advance(rook, (2, 0))
+        self.assertEqual([o[1] for o in self.game.black_move_queue], [(2, 0), (0, 3)])
+        self.game.start_black_capture_moves()
+        self.assertEqual(rook.dest, (1, 0))
+
+    def test_blocked_priority_order_yields_to_another_piece(self):
+        rook = self.add("R", "white", 7, 0)
+        self.add("P", "black", 7, 1)
+        self.add("P", "black", 6, 0)
+        pawn = self.add("P", "white", 6, 4)
+        self.game.move_queue = [(pawn, (5, 4), False)]
+        self.game.enqueue_capture_advance(rook, (7, 1))
+        self.game.start_next_queued_move()
+        self.assertFalse(rook.is_moving)
+        self.assertTrue(pawn.is_moving)
+        self.assertIs(self.game.move_queue[0][0], rook)
+
     def test_castling_still_moves_king_and_rook(self):
         king = self.add("K", "white", 7, 4)
         rook = self.add("R", "white", 7, 7)
@@ -920,7 +985,7 @@ class InterfaceAndTimeTests(GameTestCase):
         self.order(rook, (7, 3))
         first = (pawn, (5, 4), False)
         second = (pawn, (4, 4), False)
-        third = (pawn, (3, 4), True)
+        third = (pawn, (3, 4), False)
         self.game.move_queue.extend([first, second, third])
         x = PANEL_X + 25
         self.game.paused = True

@@ -57,7 +57,7 @@ Quando uma ordem não consegue avançar, o jogo procura a próxima ordem execut�
 
 Para cancelar uma ordem pendente, clique na linha correspondente no painel lateral, identificada por **[X]**. Isso também funciona durante a pausa e para avanços automáticos que ainda não começaram ou estão aguardando um caminho livre. Use os botões **[<]** e **[>]** para acessar as demais ordens quando a lista for longa. Um deslocamento já em curso não é cancelado; as ordens restantes são renumeradas automaticamente.
 
-Para mudar a sequência, arraste uma linha pendente e solte sobre outra linha da fila. A ordem arrastada passa a ocupar a posição de destino; o movimento em curso não pode ser reordenado. A fila não inicia uma nova ordem enquanto uma linha está sendo arrastada. Para mover uma ordem entre páginas, arraste-a até a borda superior ou inferior da lista para navegar e solte-a na página desejada.
+Para mudar a sequência, arraste uma linha pendente e solte sobre outra linha da fila. A ordem arrastada passa a ocupar a posição de destino; o movimento em curso não pode ser reordenado. Avanços automáticos por abate têm prioridade sobre ordens manuais e podem ser reordenados entre si, mas não depois de uma ordem manual. A fila não inicia uma nova ordem enquanto uma linha está sendo arrastada. Para mover uma ordem entre páginas, arraste-a até a borda superior ou inferior da lista para navegar e solte-a na página desejada.
 
 ### Roque
 
@@ -99,9 +99,9 @@ Nas linhas de torre, bispo e rainha, a primeira peça encontrada bloqueia a linh
 
 ### Avanço após o último golpe
 
-Quando um projétil reduz o HP de uma peça a zero, ela é destruída. Se a peça que disparou ainda estiver viva e a partida não tiver terminado, ela recebe uma ordem automática para avançar até a casa onde o alvo foi destruído. Para as brancas, essa ordem entra no fim da fila; para as pretas, é processada pela IA.
+Quando um projétil reduz o HP de uma peça a zero, ela é destruída. Se a peça que disparou ainda estiver viva e a partida não tiver terminado, ela recebe uma ordem automática para avançar até a casa onde o alvo foi destruído. Essa ordem tem prioridade sobre ordens manuais, tanto para as brancas quanto para as pretas; avanços por abate aguardam pela ordem em que foram criados.
 
-O avanço aguarda movimentos anteriores e uma rota disponível, usando movimentos da peça; pode exigir mais de um deslocamento. O peão pode entrar diagonalmente na casa vazia do alvo abatido. Se não houver rota ou a casa estiver ocupada, a ordem continua aguardando, enquanto outras peças podem executar ordens disponíveis.
+O avanço não interrompe um deslocamento em curso e ocorre com a velocidade normal, sem teleporte, usando movimentos da peça; pode exigir mais de um deslocamento. O peão pode entrar diagonalmente na casa vazia do alvo abatido. Se não houver rota ou a casa estiver ocupada, a ordem continua aguardando, enquanto outras peças podem executar ordens disponíveis. Uma ordem manual da mesma peça pode ser descartada se o avanço prioritário alterar sua origem e torná-la incompatível.
 
 ## Adversário e diferenças do xadrez tradicional
 
