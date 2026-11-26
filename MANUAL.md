@@ -19,7 +19,7 @@ A partida começa **pausada**. Pressione **Espaço** para alternar entre pausa t
 | R | Reinicia, inclusive após vitória ou derrota |
 | Esc | Sai do jogo |
 
-As peças são identificadas por letras: **K** rei, **Q** rainha, **R** torre, **B** bispo, **N** cavalo e **P** peão. Ao selecionar uma peça, as casas atualmente legais ficam destacadas e linhas vermelhas indicam inimigos em suas linhas de tiro. A barra de cor sob cada peça mostra seu HP; a barra azul mostra a recarga do disparo. O painel indica o estado da partida, o tempo, a quantidade de peças e a ordem dos movimentos.
+As peças são representadas pelas figuras tradicionais de xadrez: ♔/♚ rei, ♕/♛ rainha, ♖/♜ torre, ♗/♝ bispo, ♘/♞ cavalo e ♙/♟ peão. Ao selecionar uma peça, as casas atualmente legais ficam destacadas e linhas vermelhas indicam inimigos em suas linhas de tiro. A barra de cor sob cada peça mostra seu HP; a barra azul mostra a recarga do disparo. O painel indica o estado da partida, o tempo, a quantidade de peças e a ordem dos movimentos.
 
 ## Movimento e fila
 

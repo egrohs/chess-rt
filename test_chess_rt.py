@@ -554,6 +554,23 @@ class InterfaceAndTimeTests(GameTestCase):
         self.game.winner = "black"
         self.game.draw()
 
+    def test_chess_images_cover_all_pieces_colors_and_damage_flash(self):
+        images = self.game.piece_images
+        self.assertEqual(len(images), 24)
+        for side in ("white", "black"):
+            for kind in ("K", "Q", "R", "B", "N", "P"):
+                with self.subTest(side=side, kind=kind):
+                    image = images[(side, kind, False)]
+                    flash = images[(side, kind, True)]
+                    self.assertGreater(image.get_bounding_rect().width, 0)
+                    self.assertLessEqual(image.get_width(), 54)
+                    self.assertLessEqual(image.get_height(), 56)
+                    self.assertNotEqual(pygame.image.tobytes(image, "RGBA"),
+                                        pygame.image.tobytes(flash, "RGBA"))
+            silhouettes = {pygame.image.tobytes(images[(side, kind, False)], "RGBA")
+                           for kind in ("K", "Q", "R", "B", "N", "P")}
+            self.assertEqual(len(silhouettes), 6)
+
 
 if __name__ == "__main__":
     unittest.main()

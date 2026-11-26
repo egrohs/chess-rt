@@ -4,7 +4,7 @@ Um jogo de xadrez para um jogador, com pausa tática, movimentos contínuos e co
 
 ## Instalação e execução
 
-É necessário ter Python 3 e `pygame-ce` instalados. Não há arquivos externos de imagens ou áudio.
+É necessário ter Python 3, `pygame-ce` e uma fonte de sistema com símbolos de xadrez, como Segoe UI Symbol, DejaVu Sans ou Symbola. As imagens das peças são geradas a partir desses símbolos; não há arquivos externos de imagens ou áudio.
 
 ```powershell
 python -m pip install pygame-ce

@@ -40,6 +40,10 @@ KIND_NAMES = {
     "N": "Cavalo",
     "P": "Peao",
 }
+CHESS_SYMBOLS = {
+    "white": {"K": "♔", "Q": "♕", "R": "♖", "B": "♗", "N": "♘", "P": "♙"},
+    "black": {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"},
+}
 PIECE_STATS = {
     "K": (150, 18, 370, 1.15),
     "Q": (105, 16, 440, 0.95),
@@ -330,6 +334,7 @@ class Game:
         self.font = pygame.font.SysFont("segoeui,arial", 18)
         self.small_font = pygame.font.SysFont("segoeui,arial", 13)
         self.large_font = pygame.font.SysFont("segoeui,arial", 34, bold=True)
+        self.piece_images = self.create_piece_images()
         self.board = Board()
         self.paused = True
         self.selected = None
@@ -343,6 +348,38 @@ class Game:
         self.elapsed = 0.0
         self.message = "Selecione uma peca branca e escolha uma casa."
         self.message_timer = 5.0
+
+    def create_piece_images(self):
+        symbols = "".join(CHESS_SYMBOLS[side][kind] for side in ("white", "black")
+                          for kind in KINDS)
+        font = None
+        for name in ("segoeuisymbol", "dejavusans", "freeserif", "symbola",
+                     "notosanssymbols2"):
+            path = pygame.font.match_font(name)
+            if path:
+                candidate = pygame.font.Font(path, 70)
+                if all(metric is not None for metric in candidate.metrics(symbols)):
+                    font = candidate
+                    break
+        if font is None:
+            raise RuntimeError("Nenhuma fonte com simbolos de xadrez encontrada. "
+                               "Instale Segoe UI Symbol, DejaVu Sans ou Symbola.")
+        images = {}
+        for side in ("white", "black"):
+            color = (54, 60, 70) if side == "white" else (234, 237, 243)
+            for kind in KINDS:
+                for flashing in (False, True):
+                    rendered = font.render(CHESS_SYMBOLS[side][kind], True,
+                                           GOLD if flashing else color)
+                    bounds = rendered.get_bounding_rect()
+                    if not bounds.width or not bounds.height:
+                        raise RuntimeError(f"Simbolo de xadrez indisponivel: {side} {kind}")
+                    image = rendered.subsurface(bounds).copy()
+                    scale = min(54 / bounds.width, 56 / bounds.height)
+                    images[(side, kind, flashing)] = pygame.transform.smoothscale(
+                        image, (max(1, round(bounds.width * scale)),
+                                max(1, round(bounds.height * scale))))
+        return images
 
     def set_message(self, message):
         self.message = message
@@ -750,8 +787,8 @@ class Game:
         pygame.draw.circle(self.screen, (26, 29, 37), (x + 2, y + 4), 31)
         pygame.draw.circle(self.screen, fill, (x, y), 29)
         pygame.draw.circle(self.screen, outline, (x, y), 29, 2)
-        label = self.large_font.render(piece.kind, True, outline)
-        self.screen.blit(label, label.get_rect(center=(x, y - 2)))
+        image = self.piece_images[(piece.side, piece.kind, piece.flash > 0)]
+        self.screen.blit(image, image.get_rect(center=(x, y - 2)))
         hp_width = 48
         hp_ratio = max(0.0, piece.hp / piece.max_hp)
         pygame.draw.rect(self.screen, (43, 47, 54), (x - hp_width // 2, y + 33, hp_width, 5))
