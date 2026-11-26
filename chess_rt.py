@@ -30,6 +30,11 @@ PROMOTION_KINDS = ("Q", "R", "B", "N")
 PROMOTION_BOXES = tuple(pygame.Rect(BOARD_X + 135 + index * 135,
                                    BOARD_Y + 350, 120, 110)
                         for index in range(4))
+SPELL_MENU_ROWS = tuple(pygame.Rect(BOARD_X + 140, BOARD_Y + 210 + index * 75, 520, 66)
+                        for index in range(4))
+SPELL_START_RECT = pygame.Rect(BOARD_X + 300, BOARD_Y + 535, 200, 45)
+SPELL_CARD_RECTS = tuple(pygame.Rect(PANEL_X + 12 + index * 106, 690, 101, 25)
+                         for index in range(3))
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 SFX_DIR = ASSETS_DIR / "sfx"
 SFX_FILES = {"move": "move.mp3", "capture": "capture.mp3", "hit": "arrow.mp3",
@@ -102,6 +107,46 @@ def load_piece_stats(path):
 
 
 PIECE_STATS, PIECE_SPEEDS, PIECE_VALUES = load_piece_stats(ASSETS_DIR / "piece_stats.csv")
+
+
+def load_spells(path):
+    fields = ["id", "name", "description", "duration", "power"]
+    required = {"diversion", "shield", "haste", "silence"}
+    spells = {}
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        if reader.fieldnames != fields:
+            raise ValueError(f"{path}: cabecalho invalido; esperado: {', '.join(fields)}")
+        for row in reader:
+            spell_id = row["id"]
+            if (None in row or spell_id not in required or spell_id in spells
+                    or not row["name"] or not row["description"]
+                    or not row["name"].strip() or not row["description"].strip()):
+                raise ValueError(f"{path}:{reader.line_num}: magia invalida ou duplicada")
+            try:
+                duration = float(row["duration"])
+                power = float(row["power"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{path}:{reader.line_num}: parametro numerico invalido") from exc
+            valid = math.isfinite(duration) and math.isfinite(power)
+            if spell_id == "diversion":
+                valid = valid and duration == 0 and power == 0
+            elif spell_id == "shield":
+                valid = valid and duration > 0 and 0 <= power <= 1
+            elif spell_id == "haste":
+                valid = valid and duration > 0 and power > 0
+            else:
+                valid = valid and duration > 0 and power == 1
+            if not valid:
+                raise ValueError(f"{path}:{reader.line_num}: parametros fora dos limites")
+            spells[spell_id] = {"name": row["name"], "description": row["description"],
+                                "duration": duration, "power": power}
+    if set(spells) != required:
+        raise ValueError(f"{path}: magias ausentes: {', '.join(sorted(required - set(spells)))}")
+    return spells
+
+
+SPELLS = load_spells(ASSETS_DIR / "spells.csv")
 ARMOR_PER_DEFENDER = 13
 DIRECTIONS = {
     "R": ((1, 0), (-1, 0), (0, 1), (0, -1)),
@@ -144,6 +189,7 @@ class Piece:
         self.move_group = None
         self.automatic_move = False
         self.sound_order = None
+        self.effects = {}
 
     def is_airborne_knight(self):
         if self.kind != "N" or not self.is_moving or self.dest is None:
@@ -486,6 +532,11 @@ class Game:
         self.log_scroll = 0
         self.message = "Selecione uma peca branca e escolha uma casa."
         self.message_timer = 5.0
+        self.spell_setup = True
+        self.selected_spells = []
+        self.spell_charges = {}
+        self.spell_targeting = None
+        self.spell_target = None
 
     @staticmethod
     def load_sounds():
@@ -556,6 +607,88 @@ class Game:
         self.message = message
         self.message_timer = 3.5
 
+    def toggle_spell_setup(self, spell_id):
+        if spell_id in self.selected_spells:
+            self.selected_spells.remove(spell_id)
+        elif len(self.selected_spells) < 3:
+            self.selected_spells.append(spell_id)
+        else:
+            self.set_message("Escolha no maximo tres magias.")
+
+    def start_match(self):
+        self.spell_setup = False
+        self.spell_charges = {spell_id: 1 for spell_id in self.selected_spells}
+        self.set_message("Partida preparada. ESPACO para iniciar.")
+
+    def select_spell(self, spell_id):
+        if self.spell_charges.get(spell_id, 0) <= 0:
+            self.set_message("Esta magia ja foi usada.")
+            return
+        self.spell_targeting = spell_id
+        self.spell_target = None
+        self.selected = None
+        self.board_drag = None
+        self.queue_drag = None
+        self.set_message(f"{SPELLS[spell_id]['name']}: escolha uma peca.")
+
+    def spell_click(self, position):
+        row = int((position[1] - BOARD_Y) // CELL)
+        col = int((position[0] - BOARD_X) // CELL)
+        if not in_bounds(row, col):
+            self.set_message("Escolha uma casa no tabuleiro.")
+            return
+        spell_id = self.spell_targeting
+        if spell_id == "diversion" and self.spell_target is not None:
+            piece = self.spell_target
+            destination = (row, col)
+            if (not piece.alive or piece.is_moving
+                    or (self.black_king_response is not None
+                        and self.black_king_response["piece"] is piece)):
+                self.spell_target = None
+                self.set_message("Peca indisponivel. Escolha outra.")
+                return
+            if (self.board.at(*destination, ignore=piece) is not None
+                    or not self.board.move_piece(piece, destination)):
+                self.set_message("Escolha um destino legal, livre e nao reservado.")
+                return
+            self.black_move_queue[:] = [order for order in self.black_move_queue
+                                        if order[0] is not piece]
+            self.finish_spell(spell_id, piece)
+            return
+        piece = next((p for p in reversed(self.board.living())
+                      if (int((p.y - BOARD_Y) // CELL), int((p.x - BOARD_X) // CELL))
+                      == (row, col)), None)
+        side = "white" if spell_id in ("shield", "haste") else "black"
+        if (piece is None or piece.side != side
+                or (spell_id == "diversion" and (piece.kind == "K" or piece.is_moving))
+                or (spell_id == "diversion" and self.black_king_response is not None
+                    and self.black_king_response["piece"] is piece)):
+            self.set_message("Alvo invalido para esta magia.")
+            return
+        if spell_id == "diversion":
+            self.spell_target = piece
+            self.set_message("Desvio: escolha um destino legal e livre.")
+        else:
+            spec = SPELLS[spell_id]
+            piece.effects[spell_id] = (spec["duration"], spec["power"])
+            self.finish_spell(spell_id, piece)
+
+    def finish_spell(self, spell_id, piece):
+        self.spell_charges[spell_id] -= 1
+        self.spell_targeting = None
+        self.spell_target = None
+        self.log_event(f"Magia {SPELLS[spell_id]['name']} em {self.describe_piece(piece)}")
+        self.set_message(f"{SPELLS[spell_id]['name']} ativada.")
+
+    def update_spell_effects(self, dt):
+        for piece in self.board.living():
+            for name, (remaining, power) in list(piece.effects.items()):
+                remaining -= dt
+                if remaining <= 0:
+                    del piece.effects[name]
+                else:
+                    piece.effects[name] = (remaining, power)
+
     def promote_pawn(self, piece, kind):
         if (not piece.alive or piece.kind != "P" or kind not in PROMOTION_KINDS
                 or piece.row != (0 if piece.side == "white" else 7)):
@@ -566,6 +699,7 @@ class Game:
         piece.hp = float(piece.max_hp)
         piece.cooldown = 0.0
         piece.flash = 0.0
+        piece.effects.clear()
         side = "branco" if piece.side == "white" else "preto"
         self.log_event(f"Peao {side} "
                        f"promovido a {KIND_NAMES[kind]} em {self.square_name(piece.row, piece.col)}")
@@ -848,7 +982,7 @@ class Game:
             target_x, target_y = cell_center(*piece.dest)
             dx, dy = target_x - piece.x, target_y - piece.y
             distance = math.hypot(dx, dy)
-            travel = piece.speed * dt
+            travel = piece.speed * piece.effects.get("haste", (0, 1))[1] * dt
             if distance <= travel:
                 piece.x, piece.y = target_x, target_y
                 piece.landed_this_frame = True
@@ -891,7 +1025,7 @@ class Game:
 
     def fire_weapons(self):
         for piece in self.board.living():
-            if piece.is_moving or piece.cooldown > 0:
+            if piece.is_moving or piece.cooldown > 0 or "silence" in piece.effects:
                 continue
             targets = self.board.shot_targets(piece)
             if not targets:
@@ -930,6 +1064,8 @@ class Game:
                     damage = 0
                 elif PIECE_VALUES[projectile.owner_kind] >= PIECE_VALUES[target.kind]:
                     damage = max(0, damage - armor)
+                if "shield" in target.effects:
+                    damage *= 1 - target.effects["shield"][1]
                 target.hp -= damage
                 target.flash = 0.16
                 for _ in range(5):
@@ -1024,6 +1160,20 @@ class Game:
         self.particles = [particle for particle in self.particles if particle.life > 0]
 
     def update(self, dt):
+        remaining = dt
+        while remaining > 0:
+            if self.paused or self.winner or self.spell_setup:
+                self.update_frame(remaining)
+                return
+            timers = [duration for piece in self.board.living()
+                      for duration, _ in piece.effects.values() if duration > 0]
+            step = min(remaining, min(timers)) if timers else remaining
+            self.update_frame(step)
+            remaining -= step
+        if dt == 0:
+            self.update_frame(0)
+
+    def update_frame(self, dt):
         self.update_particles(dt)
         if self.message_timer > 0:
             self.message_timer -= dt
@@ -1041,13 +1191,14 @@ class Game:
                                             self.queue_offset + 1)
                 if self.queue_offset != old_offset:
                     self.queue_scroll_timer = 0.25
-        if self.winner:
+        if self.winner or self.spell_setup:
             return
         if self.paused:
             return
         self.elapsed += dt
         self.update_pieces(dt)
         if self.promotion_queue:
+            self.update_spell_effects(dt)
             return
         if self.black_king_response is not None:
             self.start_black_capture_moves()
@@ -1059,9 +1210,11 @@ class Game:
         self.update_black_king_response()
         self.refresh_blocked_orders()
         if self.paused:
+            self.update_spell_effects(dt)
             return
         self.fire_weapons()
         self.update_projectiles(dt)
+        self.update_spell_effects(dt)
         if self.paused or self.winner:
             return
         self.ai_timer -= dt
@@ -1355,6 +1508,23 @@ class Game:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 return False
+            if self.spell_setup:
+                if event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_ESCAPE:
+                        return False
+                    if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                        self.start_match()
+                    elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
+                        self.toggle_spell_setup(list(SPELLS)[event.key - pygame.K_1])
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    if SPELL_START_RECT.collidepoint(event.pos):
+                        self.start_match()
+                    else:
+                        for spell_id, rect in zip(SPELLS, SPELL_MENU_ROWS):
+                            if rect.collidepoint(event.pos):
+                                self.toggle_spell_setup(spell_id)
+                                break
+                continue
             if self.promotion_queue:
                 if event.type == pygame.KEYDOWN:
                     keys = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4)
@@ -1372,6 +1542,11 @@ class Game:
                 if event.key == pygame.K_ESCAPE:
                     if self.log_open:
                         self.log_open = False
+                        continue
+                    if self.spell_targeting is not None:
+                        self.spell_targeting = None
+                        self.spell_target = None
+                        self.set_message("Magia cancelada.")
                         continue
                     return False
                 if event.key == pygame.K_l:
@@ -1392,6 +1567,11 @@ class Game:
                         self.paused = not self.paused
                 if event.key == pygame.K_r:
                     self.__init__()
+                if (not self.log_open and self.winner is None
+                        and event.key in (pygame.K_F1, pygame.K_F2, pygame.K_F3)):
+                    index = event.key - pygame.K_F1
+                    if index < len(self.selected_spells):
+                        self.select_spell(self.selected_spells[index])
             if self.log_open and event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP,
                                                 pygame.MOUSEMOTION, pygame.MOUSEWHEEL):
                 if event.type == pygame.MOUSEWHEEL:
@@ -1405,12 +1585,21 @@ class Game:
                 if event.button == 3:
                     self.selected = None
                     self.board_drag = None
+                    self.spell_targeting = None
+                    self.spell_target = None
                 elif event.button == 1 and LOG_BUTTON_RECT.collidepoint(event.pos):
                     self.log_open = True
                     self.queue_drag = None
                     self.board_drag = None
                 elif event.button == 1 and self.winner is None:
-                    if not self.handle_queue_press(event.pos):
+                    card = next((index for index, rect in enumerate(SPELL_CARD_RECTS)
+                                 if rect.collidepoint(event.pos)
+                                 and index < len(self.selected_spells)), None)
+                    if card is not None:
+                        self.select_spell(self.selected_spells[card])
+                    elif self.spell_targeting is not None:
+                        self.spell_click(event.pos)
+                    elif not self.handle_queue_press(event.pos):
                         if not self.start_board_drag(event.pos):
                             self.handle_click(event.pos)
             if event.type == pygame.MOUSEWHEEL:
@@ -1446,6 +1635,12 @@ class Game:
 
     def draw_board(self):
         legal_moves = set(self.board.legal_moves(self.selected)) if self.selected else set()
+        spell_moves = set()
+        if (self.spell_targeting == "diversion" and self.spell_target is not None
+                and self.spell_target.alive and not self.spell_target.is_moving):
+            spell_moves = {square for square in self.board.legal_moves(self.spell_target)
+                           if self.board.at(*square, ignore=self.spell_target) is None
+                           and self.board.can_start_move(self.spell_target, square)}
         for row in range(BOARD_SIZE):
             for col in range(BOARD_SIZE):
                 color = LIGHT_SQUARE if (row + col) % 2 == 0 else DARK_SQUARE
@@ -1454,6 +1649,8 @@ class Game:
                 if (row, col) in legal_moves:
                     pygame.draw.rect(self.screen, (95, 190, 129, 80), rect)
                     pygame.draw.circle(self.screen, (83, 169, 118), rect.center, 9)
+                if (row, col) in spell_moves:
+                    pygame.draw.circle(self.screen, BLUE, rect.center, 9)
 
         if self.selected is not None:
             rect = pygame.Rect(BOARD_X + self.selected.col * CELL,
@@ -1477,6 +1674,9 @@ class Game:
         x, y = round(piece.x), round(piece.y)
         image = self.piece_images[(piece.side, piece.kind, piece.flash > 0)]
         self.screen.blit(image, image.get_rect(center=(x, y - 2)))
+        for index, spell_id in enumerate(piece.effects):
+            color = {"shield": BLUE, "haste": GREEN, "silence": RED}[spell_id]
+            pygame.draw.circle(self.screen, color, (x - 12 + index * 12, y - 34), 4)
         hp_width = 48
         hp_ratio = max(0.0, piece.hp / piece.max_hp)
         pygame.draw.rect(self.screen, (43, 47, 54), (x - hp_width // 2, y + 33, hp_width, 5))
@@ -1507,7 +1707,8 @@ class Game:
             f"HP: {piece.hp:g} / {piece.max_hp:g}  |  Dano: {piece.damage:g}",
             f"Armadura: {len(defenders) * ARMOR_PER_DEFENDER}  |  Defensores: {len(defenders)}",
             f"Recarga: {max(0, piece.cooldown):.1f} s restante / {piece.fire_rate:g} s",
-            f"Velocidade: {piece.speed:g} px/s  |  Tiro: {piece.projectile_speed:g} px/s",
+            f"Velocidade: {piece.speed * piece.effects.get('haste', (0, 1))[1]:g} px/s"
+            f"  |  Tiro: {piece.projectile_speed:g} px/s",
         ]
         if piece.is_moving and piece.dest is not None:
             lines.append(f"Em movimento para {self.square_name(*piece.dest)}: nao atira nem defende")
@@ -1522,10 +1723,12 @@ class Game:
             lines.append("Em salto: nao pode ser atingido nem defendido")
         elif defenders:
             lines.append("Atacante de valor menor ignora a armadura")
+        for spell_id, (remaining, _) in piece.effects.items():
+            lines.append(f"{SPELLS[spell_id]['name']}: {remaining:.1f} s")
         return lines
 
     def draw_piece_tooltip(self, position):
-        if self.log_open or self.promotion_queue or self.winner:
+        if self.spell_setup or self.log_open or self.promotion_queue or self.winner:
             return
         if ((self.board_drag is not None and self.board_drag["dragging"])
                 or (self.queue_drag is not None and self.queue_drag["dragging"])):
@@ -1747,6 +1950,14 @@ class Game:
                              (PANEL_X + 12, y, WIDTH - PANEL_X - 40, 24), border_radius=4)
             self.draw_fitted_text(entry, PANEL_X + 18, y + 4, WIDTH - PANEL_X - 54,
                                   (220, 229, 236), self.small_font)
+        for index, spell_id in enumerate(self.selected_spells):
+            rect = SPELL_CARD_RECTS[index]
+            available = self.spell_charges.get(spell_id, 0) > 0
+            color = (48, 73, 95) if available else (45, 45, 45)
+            pygame.draw.rect(self.screen, color, rect, border_radius=4)
+            self.draw_fitted_text(f"F{index + 1} {SPELLS[spell_id]['name']}",
+                                  rect.x + 5, rect.y + 5, rect.width - 10,
+                                  GOLD if available else (140, 140, 140), self.small_font)
         self.draw_text("ESPACO: pausa  |  R: reiniciar  |  ESC: sair",
                        PANEL_X + 16, 720, (180, 193, 210), self.small_font)
         self.draw_text("Pecas: arraste para mover  |  Direito: limpar selecao",
@@ -1830,6 +2041,38 @@ class Game:
             label = self.small_font.render(f"{index}. {KIND_NAMES[kind]}", True, WHITE)
             self.screen.blit(label, label.get_rect(center=(rect.centerx, rect.bottom - 18)))
 
+    def draw_spell_setup(self):
+        shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        shade.fill((8, 10, 15, 225))
+        self.screen.blit(shade, (0, 0))
+        rect = pygame.Rect(BOARD_X + 110, BOARD_Y + 120, 580, 500)
+        pygame.draw.rect(self.screen, PANEL, rect, border_radius=12)
+        pygame.draw.rect(self.screen, BLUE, rect, 2, border_radius=12)
+        self.draw_text("ESCOLHA SUAS MAGIAS", rect.x + 24, rect.y + 20, GOLD, self.font)
+        self.draw_text(f"Escolha ate 3 cartas ({len(self.selected_spells)}/3); 1 uso de cada.",
+                       rect.x + 24, rect.y + 50, WHITE, self.small_font)
+        for index, (spell_id, card) in enumerate(zip(SPELLS, SPELL_MENU_ROWS), 1):
+            selected = spell_id in self.selected_spells
+            pygame.draw.rect(self.screen, (48, 73, 95) if selected else (38, 44, 56),
+                             card, border_radius=6)
+            self.draw_fitted_text(f"[{index}] {'[X]' if selected else '[ ]'} {SPELLS[spell_id]['name']}",
+                                  card.x + 10, card.y + 8, card.width - 20, GOLD, self.font)
+            self.draw_fitted_text(SPELLS[spell_id]["description"], card.x + 10, card.y + 38,
+                                  card.width - 20, WHITE, self.small_font)
+            spec = SPELLS[spell_id]
+            if spell_id == "shield":
+                details = f"{spec['power'] * 100:g}%  /  {spec['duration']:g}s"
+            elif spell_id == "haste":
+                details = f"x{spec['power']:g}  /  {spec['duration']:g}s"
+            elif spell_id == "silence":
+                details = f"{spec['duration']:g}s"
+            else:
+                details = ""
+            self.draw_text(details, card.right - 105, card.y + 12, BLUE, self.small_font)
+        pygame.draw.rect(self.screen, (48, 93, 70), SPELL_START_RECT, border_radius=6)
+        self.draw_text("INICIAR [ENTER]", SPELL_START_RECT.x + 30,
+                       SPELL_START_RECT.y + 12, WHITE, self.font)
+
     def draw(self):
         self.screen.fill(BG)
         self.draw_board()
@@ -1844,6 +2087,8 @@ class Game:
         if self.log_open:
             self.draw_game_log()
         self.draw_promotion_menu()
+        if self.spell_setup:
+            self.draw_spell_setup()
         pygame.display.flip()
 
     def run(self):

@@ -1,0 +1,5 @@
+id,name,description,duration,power
+diversion,Desvio,Move um inimigo parado para uma casa legal livre.,0,0
+shield,Escudo,Reduz o dano recebido por uma aliada.,5,0.5
+haste,Aceleracao,Altera a velocidade de movimento de uma aliada.,5,1.5
+silence,Silencio,Impede uma peca inimiga de disparar.,5,1

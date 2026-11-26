@@ -13,6 +13,8 @@ python chess_rt.py
 
 O código do jogo está em `chess_rt.py`; os atributos das peças são carregados de `assets/piece_stats.csv` ao iniciar. Para jogar, selecione uma peça branca com o botão esquerdo, escolha uma casa e pressione **Espaço** para iniciar o tempo real. Os tiros têm cores distintas por tipo de peça, identificadas na legenda do painel.
 
+Antes da partida, escolha até três cartas de magia, cada uma com um uso. Desvio move uma peça inimiga para uma casa legal; Escudo, Aceleração e Silêncio aplicam efeitos temporários. Use as cartas pelo painel ou por **F1–F3**, inclusive durante a pausa. Seus parâmetros ficam em `assets/spells.csv`; consulte o manual para regras e alvos.
+
 Quando o rei branco sofre dano, o jogo pausa e limpa as ordens pendentes das brancas. Prepare sua fuga ou libere uma casa, se ele estiver cercado, e pressione **Espaço**. O dano ao rei preto não pausa o jogo; a IA prepara sua resposta automaticamente.
 
 Reis só iniciam movimentos para casas não ameaçadas; uma ordem aguardará se seu destino passar a estar sob ataque antes da execução. Ameaças novas não interrompem movimentos em curso, e projéteis já disparados continuam perigosos.

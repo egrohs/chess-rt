@@ -4,7 +4,26 @@
 
 O jogador controla as **brancas**; o computador controla as **pretas**. Cada lado começa com as 16 peças nas posições tradicionais, em um tabuleiro de 8 × 8 casas. Destrua o rei preto para vencer; se o rei branco for destruído, a partida termina em derrota.
 
+Grande maioria das regras seguem o xadrez tradicional, como os movimentos das peças, a promoção, o roque e a restrição de mover o rei para casas ameaçadas. Há diferenças importantes: a partida ocorre em tempo real com pausa, os ataques são feitos por projéteis e a vitória depende de destruir o rei; os detalhes e exceções estão descritos neste manual.
+
 A partida começa **pausada**. Pressione **Espaço** para alternar entre pausa tática e tempo real. Na pausa você pode selecionar peças e preparar ordens; movimentos, projéteis, recargas e decisões da IA não avançam. Não há turnos alternados entre os dois lados: quando o jogo está em execução, brancas e pretas podem agir ao mesmo tempo.
+
+### Cartas de magia
+
+Antes da partida, escolha até **três** cartas diferentes no menu e clique em **INICIAR** ou pressione **Enter**. Também é possível jogar sem escolher nenhuma. Cada carta escolhida pode ser usada uma vez; **R** reinicia a partida e volta ao menu de escolha.
+
+Durante a partida, clique na carta no painel ou use **F1–F3** e depois clique no alvo. Para cancelar a escolha sem gastar a carta, pressione **Esc** ou clique com o botão direito. Cartas podem ser usadas durante a pausa: o efeito é aplicado imediatamente, mas os deslocamentos e a duração só avançam com o jogo em execução. A carta só é consumida após escolher um alvo e, no caso de Desvio, um destino válido.
+
+| Carta | Efeito inicial |
+|---|---|
+| Desvio | Escolha uma peça preta parada que não seja o rei e uma casa livre, não reservada e legal para essa peça. Ela começa o deslocamento normal; suas ordens pendentes são removidas. Não pode interromper movimentos em curso nem a peça que executa a resposta ao ataque ao rei preto. |
+| Escudo | Uma peça branca recebe 50% menos dano por 5 segundos. A redução é aplicada após a armadura, inclusive contra tiros que a ignoram. |
+| Aceleração | Uma peça branca se move a 1,5 vez sua velocidade normal por 5 segundos. |
+| Silêncio | Uma peça preta não dispara por 5 segundos; projéteis já lançados continuam normalmente. |
+
+As casas possíveis do Desvio aparecem em azul. Efeitos ativos aparecem como pontos coloridos junto à peça e na ficha ao passar o mouse; promoção remove os efeitos da peça promovida. Os efeitos terminam após sua duração em tempo de jogo e não retomam uma partida pausada.
+
+As cartas são configuradas em `assets/spells.csv`, carregado ao iniciar o programa. As colunas são `id`, `name`, `description`, `duration` (segundos de jogo) e `power`: no Escudo, fração de dano reduzida entre 0 e 1; na Aceleração, multiplicador de velocidade positivo; no Silêncio, 1; no Desvio, duração e potência 0. Os quatro identificadores são obrigatórios e seus efeitos são implementados no código. Um arquivo ausente ou inválido impede o início e informa o erro.
 
 ### Rei atingido e fuga
 

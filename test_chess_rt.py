@@ -15,7 +15,8 @@ from chess_rt import (
     QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH, KINDS, PROJECTILE_COLORS,
     LIGHT_SQUARE, DARK_SQUARE, LOG_BUTTON_RECT, LOG_CLOSE_RECT, LOG_PREVIEW_ROWS,
     BOARD_X, BOARD_Y, CELL, PROMOTION_BOXES, PIECE_STATS, PIECE_SPEEDS, PIECE_VALUES,
-    load_piece_stats,
+    load_piece_stats, load_spells, SPELLS, SPELL_MENU_ROWS, SPELL_START_RECT,
+    SPELL_CARD_RECTS,
 )
 
 
@@ -92,6 +93,7 @@ class GameTestCase(unittest.TestCase):
     def setUp(self):
         self.game = Game()
         self.game.board.pieces = []
+        self.game.spell_setup = False
         self.game.paused = False
         self.game.ai_timer = 1000
 
@@ -125,6 +127,177 @@ class GameTestCase(unittest.TestCase):
                                              buttons=(1, 0, 0)))
         pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=end))
         self.assertTrue(self.game.handle_events())
+
+
+class SpellTests(GameTestCase):
+    def select_cards(self, *spell_ids):
+        self.game.selected_spells = list(spell_ids)
+        self.game.start_match()
+
+    def cast(self, spell_id, piece):
+        self.game.select_spell(spell_id)
+        self.game.spell_click((piece.x, piece.y))
+
+    def test_setup_ui_limits_cards_and_starts_paused(self):
+        self.game.spell_setup = True
+        self.game.paused = True
+        self.game.draw()
+        for rect in SPELL_MENU_ROWS:
+            self.click_panel(rect.center)
+        self.assertEqual(len(self.game.selected_spells), 3)
+        self.assertTrue(self.game.spell_setup)
+        self.click_panel(SPELL_MENU_ROWS[0].center)
+        self.click_panel(SPELL_MENU_ROWS[3].center)
+        self.assertEqual(len(self.game.selected_spells), 3)
+        self.click_panel(SPELL_START_RECT.center)
+        self.assertFalse(self.game.spell_setup)
+        self.assertTrue(self.game.paused)
+        self.assertEqual(list(self.game.spell_charges.values()), [1, 1, 1])
+
+    def test_hotkey_cast_and_restart_returns_to_setup(self):
+        piece = self.add("R", "white", 4, 4)
+        self.select_cards("haste")
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F1))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
+                                             pos=cell_center(4, 4)))
+        self.game.handle_events()
+        self.assertIn("haste", piece.effects)
+        self.assertEqual(self.game.spell_charges["haste"], 0)
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r))
+        self.game.handle_events()
+        self.assertTrue(self.game.spell_setup)
+        self.assertEqual(self.game.selected_spells, [])
+        self.assertEqual(self.game.spell_charges, {})
+        self.assertTrue(all(not p.effects for p in self.game.board.living()))
+
+    def test_cast_paused_freezes_duration_and_cancel_preserves_charge(self):
+        piece = self.add("R", "white", 4, 4)
+        self.select_cards("shield")
+        self.game.paused = True
+        self.click_panel(SPELL_CARD_RECTS[0].center)
+        self.assertEqual(self.game.spell_targeting, "shield")
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+        self.assertTrue(self.game.handle_events())
+        self.assertEqual(self.game.spell_charges["shield"], 1)
+        self.cast("shield", piece)
+        self.assertEqual(piece.effects["shield"][0], 5)
+        self.game.update(2)
+        self.assertEqual(piece.effects["shield"][0], 5)
+        self.game.paused = False
+        self.game.update(2)
+        self.assertEqual(piece.effects["shield"][0], 3)
+        self.game.update(3)
+        self.assertNotIn("shield", piece.effects)
+        self.assertEqual(self.game.spell_charges["shield"], 0)
+        self.game.select_spell("shield")
+        self.assertIsNone(self.game.spell_targeting)
+
+    def test_shield_reduces_damage_after_armor(self):
+        shooter = self.add("R", "black", 0, 0)
+        target = self.add("Q", "white", 4, 4)
+        defender = self.add("R", "white", 4, 2)
+        self.select_cards("shield")
+        self.cast("shield", target)
+        shot = Projectile(shooter, target)
+        shot.x, shot.y = target.x, target.y
+        self.game.projectiles = [shot]
+        self.game.update_projectiles(.01)
+        self.assertEqual(target.hp, target.max_hp - 6.5)
+        defender.alive = False
+        self.assertEqual(target.effects["shield"][0], 5)
+        self.assertIn("Escudo: 5.0 s", self.game.piece_info_lines(target))
+
+    def test_haste_expires_mid_update_and_preserves_base_speed(self):
+        piece = self.add("R", "white", 4, 0)
+        self.select_cards("haste")
+        with patch.dict(SPELLS["haste"], {"duration": .5, "power": 2}):
+            self.cast("haste", piece)
+        self.assertTrue(self.game.board.move_piece(piece, (4, 3)))
+        self.game.update(1)
+        self.assertAlmostEqual(piece.x, cell_center(4, 0)[0] + 180)
+        self.assertEqual(piece.speed, 120)
+        self.assertNotIn("haste", piece.effects)
+
+    def test_silence_prevents_new_shots_but_not_projectiles_in_flight(self):
+        shooter = self.add("R", "black", 4, 0)
+        target = self.add("R", "white", 4, 4)
+        shooter.cooldown = 0
+        shot = Projectile(shooter, target)
+        shot.x, shot.y = target.x, target.y
+        self.game.projectiles = [shot]
+        self.select_cards("silence")
+        self.cast("silence", shooter)
+        self.game.fire_weapons()
+        self.assertEqual(self.game.projectiles, [shot])
+        self.game.update_projectiles(.01)
+        self.assertEqual(target.hp, target.max_hp - shooter.damage)
+        self.game.update_spell_effects(5)
+        self.game.fire_weapons()
+        self.assertEqual(len(self.game.projectiles), 1)
+
+    def test_diversion_legal_move_clears_orders_and_stays_paused(self):
+        enemy = self.add("R", "black", 4, 4)
+        self.select_cards("diversion")
+        self.game.black_move_queue = [(enemy, (4, 7), False)]
+        self.game.paused = True
+        self.cast("diversion", enemy)
+        self.game.spell_click(cell_center(5, 5))
+        self.assertEqual(self.game.spell_charges["diversion"], 1)
+        self.assertFalse(enemy.is_moving)
+        self.game.spell_click(cell_center(4, 6))
+        self.assertEqual(enemy.dest, (4, 6))
+        self.assertTrue(enemy.is_moving)
+        self.assertEqual(self.game.black_move_queue, [])
+        self.assertTrue(self.game.paused)
+        self.assertEqual(self.game.spell_charges["diversion"], 0)
+        self.game.update(1)
+        self.assertEqual((enemy.row, enemy.col), (4, 4))
+
+    def test_diversion_rejects_king_moving_piece_and_reserved_square(self):
+        king = self.add("K", "black", 0, 4)
+        rook = self.add("R", "black", 4, 0)
+        reserver = self.add("N", "white", 2, 0)
+        self.assertTrue(self.game.board.move_piece(reserver, (4, 1)))
+        self.select_cards("diversion")
+        self.cast("diversion", king)
+        self.assertIsNone(self.game.spell_target)
+        self.game.spell_click((rook.x, rook.y))
+        self.game.spell_click(cell_center(4, 1))
+        self.assertFalse(rook.is_moving)
+        self.assertEqual(self.game.spell_charges["diversion"], 1)
+
+    def test_diversion_does_not_interrupt_black_king_response(self):
+        king = self.add("K", "black", 0, 0)
+        rook = self.add("R", "black", 1, 0)
+        self.game.black_king_response = {"king": king, "phase": "ready_clear",
+                                         "piece": rook, "destination": (2, 0)}
+        self.select_cards("diversion")
+        self.cast("diversion", rook)
+        self.assertIsNone(self.game.spell_target)
+        self.assertEqual(self.game.spell_charges["diversion"], 1)
+
+    def test_effects_clear_on_promotion(self):
+        piece = self.add("P", "white", 0, 4)
+        self.select_cards("shield")
+        self.cast("shield", piece)
+        self.game.promote_pawn(piece, "Q")
+        self.assertEqual(piece.effects, {})
+
+    def test_csv_errors_are_explicit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "spells.csv"
+            original = (Path(__file__).resolve().parent / "assets" / "spells.csv").read_text(
+                encoding="utf-8")
+            for content in (original.replace("silence,Silencio", "unknown,Silencio"),
+                            original.replace("shield,Escudo", "diversion,Escudo"),
+                            original.replace("5,0.5", "5,nan"),
+                            original.replace("5,0.5", "5,2"),
+                            original.replace("5,1.5", "0,1.5")):
+                path.write_text(content, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "spells.csv"):
+                    load_spells(path)
 
 
 class PieceTooltipTests(GameTestCase):
@@ -1960,6 +2133,7 @@ class InterfaceAndTimeTests(GameTestCase):
     def test_initial_pause_and_space_toggle(self):
         game = Game()
         self.assertTrue(game.paused)
+        game.start_match()
         pygame.event.clear()
         pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
         self.assertTrue(game.handle_events())
