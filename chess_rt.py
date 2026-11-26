@@ -385,6 +385,7 @@ class Game:
         self.paused = True
         self.selected = None
         self.move_queue = []
+        self.blocked_orders = {}
         self.active_white_order = None
         self.queue_offset = 0
         self.queue_drag = None
@@ -863,6 +864,7 @@ class Game:
             self.start_next_queued_move()
             self.start_black_capture_moves()
         self.update_king_response()
+        self.refresh_blocked_orders()
         if self.paused:
             return
         self.fire_weapons()
@@ -972,6 +974,37 @@ class Game:
         capacity = QUEUE_ROWS - int(active is not None)
         self.queue_offset = max(0, min(self.queue_offset, max(0, len(orders) - capacity)))
         return active, orders, capacity
+
+    def refresh_blocked_orders(self):
+        previous = self.blocked_orders
+        current = {}
+        seen = set()
+        for order in self.move_queue:
+            piece, destination, kind = order
+            if piece in seen:
+                continue
+            seen.add(piece)
+            if (not piece.alive or piece.is_moving
+                    or (piece.row, piece.col) == destination):
+                continue
+            if (kind is not True and not self.board.valid_move_pattern(
+                    piece, (piece.row, piece.col), destination, piece.has_moved)):
+                continue
+            step = self.board.progress_step(piece, destination, kind is True, kind == "capture")
+            capture = destination if kind is True or kind == "capture" else None
+            if step is not None and self.board.can_start_move(piece, step, capture):
+                continue
+            previous_entry = previous.get(id(order))
+            since = (previous_entry[1] if previous_entry is not None
+                     and previous_entry[0] is order else self.elapsed)
+            current[id(order)] = (order, since)
+        self.blocked_orders = current
+
+    def blocked_order_seconds(self, order):
+        entry = self.blocked_orders.get(id(order))
+        if entry is None or entry[0] is not order:
+            return None
+        return max(0, int(self.elapsed - entry[1]))
 
     def queue_index_at(self, position):
         x, y = position
@@ -1317,6 +1350,7 @@ class Game:
                              (start[0] + ux * end_pos, start[1] + uy * end_pos), width)
 
     def draw_panel(self):
+        self.refresh_blocked_orders()
         pygame.draw.rect(self.screen, PANEL,
                          (PANEL_X, 24, WIDTH - PANEL_X - 16, HEIGHT - 48), border_radius=12)
         state = ("REI SOB ATAQUE!" if self.king_alert is not None else
@@ -1394,6 +1428,11 @@ class Game:
                                   QUEUE_ROW_HEIGHT - 2), border_radius=5)
                 self.draw_text(f"{index}.  {label}{KIND_NAMES[piece.kind]} -> {square}",
                                PANEL_X + 20, y + 7, (220, 229, 236), self.small_font)
+                order = queued_orders[index - first_number]
+                seconds = self.blocked_order_seconds(order)
+                if seconds is not None:
+                    self.draw_text(f"AGUARDA {seconds}s", WIDTH - 165, y + 7,
+                                   GOLD, self.small_font)
                 self.draw_text("[X]", WIDTH - 61, y + 7, RED, self.small_font)
                 line += 1
             if self.queue_drag is not None and self.queue_drag["dragging"]:

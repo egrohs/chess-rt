@@ -33,6 +33,8 @@ Consulte o [manual de regras](MANUAL.md) para detalhes sobre movimentos, fila, c
 
 O painel mostra os eventos recentes; o histórico completo fica disponível durante e após a partida. Ele é mantido em memória e apagado ao reiniciar.
 
+Ordens que não conseguem avançar aparecem como **AGUARDA**, com o tempo de bloqueio em segundos de jogo. Elas continuam na fila até poderem avançar ou serem canceladas.
+
 ## Testes
 
 Com `pygame-ce` instalado, execute a suíte automatizada sem abrir uma janela:
@@ -40,9 +42,53 @@ Com `pygame-ce` instalado, execute a suíte automatizada sem abrir uma janela:
 ```powershell
 python -m unittest -v test_chess_rt
 ```
+## Goods
+Mover não ataca cria um ótimo dilema!
+
+Move instantâneo na captura pode não ser bom pq ignora o dano durante o Path.
+
+## Steam tags
+Singleplayer
+Bullet hell
+2d
+Real time with pause
+Strategy
+Tático combat
+Chess
+Roguelike?
+Indie
+Action?
+Puzzle
+Free tô play
+Fantasy
+Combat?
+
 ## TODO
-as peças devem ter valores entre 1 e 9 conforme no chess.
-peças defendidas por outras ganham 1 de armor (por defesa), absorvendo 1 de dano por armor...
+As peças devem ter valores entre 1 e 9 conforme no chess. Peças defendidas por outras ganham 1 de armor (por defesa), absorvendo 1 de dano por armor...
 porem se o atacante tiver um valor menor que o alvo, ele causa dano normal ignorando o armor...
 
-como tratar o promoção, enpassant, xeque e o mate??? hoje não trata, e roque tb não avalia xeque.
+Como tratar o promoção, enpassant, e o mate??? hoje não trata, e roque tb não avalia xeque.
+
+Map editor com fen import.
+
+Tema fantasia com personagens de longo ranged.
+
+Colocar sons.
+
+Comprar upgs com puzzles chess. Upgs são no pré jogo, se equipando pro combate.
+
+Abates dão moedas? Pra que seria?
+
+multiplayer.
+
+Balanceamento: iniciar com mesmo Hp, move e short speed igual pra todas peças.
+
+Oq daria pra melhorar nas regras desse jogo?
+Eu priorizaria melhorias que aumentem as decisões táticas sem tornar o jogo difícil de acompanhar:
+1. Evitar impasses na disputa por casas. Hoje a primeira peça reserva o destino, mas a outra pode esperar indefinidamente depois que a casa é ocupada. Uma regra de recuo ou desvio após alguns segundos daria mais fluidez.
+2. Revisar o avanço automático após abate. A prioridade torna o último golpe recompensador, mas pode levar uma peça para uma posição perigosa e invalidar ordens planejadas. Poder cancelar esse avanço — como já é possível na fila — é importante; uma opção para desativá-lo por peça também daria mais controle.
+3. Diferenciar melhor os papéis das peças. Por exemplo, torres poderiam ter mais alcance e recarga lenta; cavalos, mobilidade e dano de emboscada; peões, menos dano individual, mas eficiência em conjunto. Isso tornaria a escolha da peça tão importante quanto a posição.
+4. Dar uma chance de reação ao rei. Como não há xeque, ele pode receber dano sem o aviso típico do xadrez. Um alerta visual e sonoro opcional quando estiver sob ataque ajudaria sem interromper o tempo real.
+5. Definir promoção de peão. Ao chegar à última fileira, o peão poderia virar rainha automaticamente ou permitir escolha durante a pausa. Isso adicionaria um objetivo estratégico claro.
+
+Eu começaria pelo impasse entre peças e pelo alerta ao rei: melhoram a leitura e o ritmo sem mudar profundamente o combate.

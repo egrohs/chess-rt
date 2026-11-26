@@ -55,6 +55,57 @@ class GameTestCase(unittest.TestCase):
 
 
 class MovementTests(GameTestCase):
+    def test_blocked_order_timer_freezes_on_pause_and_clears_after_release(self):
+        rook = self.add("R", "white", 7, 0)
+        blocker = self.add("P", "black", 7, 1)
+        self.order(rook, (7, 3))
+        order = self.game.move_queue[0]
+        self.game.draw_panel()
+        self.assertEqual(self.game.blocked_order_seconds(order), 0)
+        self.tick(45)
+        self.assertEqual(self.game.blocked_order_seconds(order), 2)
+        self.game.paused = True
+        self.tick(50)
+        self.assertEqual(self.game.blocked_order_seconds(order), 2)
+        blocker.alive = False
+        self.game.draw_panel()
+        self.assertIsNone(self.game.blocked_order_seconds(order))
+        self.game.paused = False
+        self.tick(60)
+        self.assertEqual((rook.row, rook.col), (7, 3))
+        self.assertFalse(self.game.move_queue)
+
+    def test_reserved_destination_is_marked_blocked_and_other_order_runs(self):
+        black = self.add("R", "black", 4, 2)
+        knight = self.add("N", "white", 6, 3)
+        pawn = self.add("P", "white", 6, 6)
+        self.assertTrue(self.game.board.move_piece(black, (4, 4)))
+        self.game.enqueue_player_move(knight, (4, 4))
+        self.game.enqueue_player_move(pawn, (5, 6))
+        blocked = next(order for order in self.game.move_queue if order[0] is knight)
+        self.game.refresh_blocked_orders()
+        self.assertEqual(self.game.blocked_order_seconds(blocked), 0)
+        self.assertTrue(pawn.is_moving)
+        self.assertFalse(knight.is_moving)
+        self.game.draw_panel()
+        self.assertIsNotNone(self.game.blocked_order_seconds(blocked))
+
+    def test_blocked_timers_use_order_identity_and_ignore_later_same_piece(self):
+        rook = self.add("R", "white", 7, 0)
+        self.add("P", "black", 7, 1)
+        first = (rook, (7, 2), False)
+        duplicate = tuple([rook, (7, 2), False])
+        self.assertIsNot(first, duplicate)
+        self.game.move_queue = [first, duplicate]
+        self.game.refresh_blocked_orders()
+        self.assertEqual(self.game.blocked_order_seconds(first), 0)
+        self.assertIsNone(self.game.blocked_order_seconds(duplicate))
+        self.game.elapsed += 3
+        self.game.move_queue.pop(0)
+        self.game.refresh_blocked_orders()
+        self.assertIsNone(self.game.blocked_order_seconds(first))
+        self.assertEqual(self.game.blocked_order_seconds(duplicate), 0)
+
     def test_move_patterns_cover_all_piece_types_and_castling(self):
         examples = {
             "R": ((4, 6), (5, 5)), "B": ((5, 5), (4, 6)),
