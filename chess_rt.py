@@ -1,0 +1,721 @@
+import math
+import random
+import sys
+
+import pygame
+
+
+BOARD_SIZE = 8
+CELL = 100
+BOARD_X = 24
+BOARD_Y = 64
+BOARD_PIXELS = BOARD_SIZE * CELL
+PANEL_X = BOARD_X + BOARD_PIXELS + 24
+WIDTH = PANEL_X + 260
+HEIGHT = BOARD_Y + BOARD_PIXELS + 24
+FPS = 60
+
+BG = (20, 23, 31)
+PANEL = (29, 34, 45)
+LIGHT_SQUARE = (220, 211, 190)
+DARK_SQUARE = (93, 112, 115)
+WHITE = (244, 241, 230)
+BLACK = (39, 43, 53)
+GOLD = (246, 198, 83)
+BLUE = (76, 169, 255)
+RED = (239, 91, 91)
+GREEN = (111, 213, 147)
+
+KINDS = ("K", "Q", "R", "B", "N", "P")
+KIND_NAMES = {
+    "K": "Rei",
+    "Q": "Rainha",
+    "R": "Torre",
+    "B": "Bispo",
+    "N": "Cavalo",
+    "P": "Peao",
+}
+PIECE_STATS = {
+    "K": (150, 18, 370, 1.15),
+    "Q": (105, 16, 440, 0.95),
+    "R": (125, 14, 410, 1.05),
+    "B": (90, 12, 460, 0.9),
+    "N": (100, 13, 490, 0.85),
+    "P": (65, 9, 400, 1.25),
+}
+DIRECTIONS = {
+    "R": ((1, 0), (-1, 0), (0, 1), (0, -1)),
+    "B": ((1, 1), (1, -1), (-1, 1), (-1, -1)),
+    "Q": ((1, 0), (-1, 0), (0, 1), (0, -1),
+          (1, 1), (1, -1), (-1, 1), (-1, -1)),
+    "K": ((1, 0), (-1, 0), (0, 1), (0, -1),
+          (1, 1), (1, -1), (-1, 1), (-1, -1)),
+}
+KNIGHT_STEPS = ((2, 1), (2, -1), (-2, 1), (-2, -1),
+                (1, 2), (1, -2), (-1, 2), (-1, -2))
+
+
+def cell_center(row, col):
+    return BOARD_X + col * CELL + CELL / 2, BOARD_Y + row * CELL + CELL / 2
+
+
+def in_bounds(row, col):
+    return 0 <= row < BOARD_SIZE and 0 <= col < BOARD_SIZE
+
+
+def segment_distance_sq(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    length_sq = dx * dx + dy * dy
+    if length_sq == 0:
+        return (px - ax) ** 2 + (py - ay) ** 2
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length_sq))
+    return (px - (ax + t * dx)) ** 2 + (py - (ay + t * dy)) ** 2
+
+
+def relative_segment_distance_sq(ax, ay, bx, by):
+    return segment_distance_sq(0, 0, ax, ay, bx, by)
+
+
+class Piece:
+    def __init__(self, kind, side, row, col):
+        self.kind = kind
+        self.side = side
+        self.row = row
+        self.col = col
+        self.x, self.y = cell_center(row, col)
+        self.prev_x, self.prev_y = self.x, self.y
+        self.dest = None
+        self.is_moving = False
+        self.speed = 120.0
+        self.radius = 24.0
+        self.max_hp, self.damage, self.projectile_speed, self.fire_rate = PIECE_STATS[kind]
+        self.hp = float(self.max_hp)
+        self.cooldown = random.uniform(0.2, 0.8)
+        self.alive = True
+        self.flash = 0.0
+        self.has_moved = False
+        self.landed_this_frame = False
+        self.move_group = None
+
+
+class Projectile:
+    def __init__(self, owner, target):
+        self.owner = owner
+        self.target = target
+        self.x, self.y = owner.x, owner.y
+        self.speed = owner.projectile_speed
+        self.damage = owner.damage
+        self.trail = []
+        self.alive = True
+
+
+class Particle:
+    def __init__(self, x, y, color, velocity_x=None, velocity_y=None, life=None, radius=None):
+        angle = random.uniform(0, math.tau)
+        speed = random.uniform(45, 190)
+        self.x, self.y = x, y
+        self.vx = velocity_x if velocity_x is not None else math.cos(angle) * speed
+        self.vy = velocity_y if velocity_y is not None else math.sin(angle) * speed
+        self.life = life if life is not None else random.uniform(0.25, 0.65)
+        self.max_life = self.life
+        self.radius = radius if radius is not None else random.randint(2, 5)
+        self.color = color
+
+
+class Board:
+    def __init__(self):
+        self.pieces = []
+        self.reset()
+
+    def reset(self):
+        self.pieces = []
+        back_rank = "RNBQKBNR"
+        for col, kind in enumerate(back_rank):
+            self.pieces.append(Piece(kind, "black", 0, col))
+            self.pieces.append(Piece("P", "black", 1, col))
+            self.pieces.append(Piece("P", "white", 6, col))
+            self.pieces.append(Piece(kind, "white", 7, col))
+
+    def living(self):
+        return [piece for piece in self.pieces if piece.alive]
+
+    def at(self, row, col, ignore=None):
+        for piece in self.pieces:
+            if piece.alive and piece is not ignore and piece.row == row and piece.col == col:
+                return piece
+        return None
+
+    def legal_moves(self, piece):
+        if not piece.alive or piece.is_moving:
+            return []
+        row, col = piece.row, piece.col
+        moves = []
+
+        def append_if_clear(r, c):
+            if not in_bounds(r, c):
+                return False
+            occupant = self.at(r, c, piece)
+            if occupant is None:
+                moves.append((r, c))
+                return True
+            if occupant.side != piece.side:
+                moves.append((r, c))
+            return False
+
+        if piece.kind in DIRECTIONS:
+            limit = 1 if piece.kind == "K" else BOARD_SIZE
+            for dr, dc in DIRECTIONS[piece.kind]:
+                for step in range(1, limit + 1):
+                    if not append_if_clear(row + dr * step, col + dc * step):
+                        break
+            if piece.kind == "K" and not piece.has_moved and col == 4:
+                home_row = 7 if piece.side == "white" else 0
+                if row == home_row:
+                    for rook_col, king_col, empty_cols in (
+                            (7, 6, (5, 6)), (0, 2, (1, 2, 3))):
+                        rook = self.at(home_row, rook_col)
+                        if (rook is not None and rook.kind == "R" and rook.side == piece.side
+                                and not rook.has_moved
+                                and all(self.at(home_row, c) is None for c in empty_cols)):
+                            moves.append((home_row, king_col))
+        elif piece.kind == "N":
+            for dr, dc in KNIGHT_STEPS:
+                append_if_clear(row + dr, col + dc)
+        elif piece.kind == "P":
+            direction = -1 if piece.side == "white" else 1
+            one = row + direction
+            if in_bounds(one, col) and self.at(one, col) is None:
+                moves.append((one, col))
+                two = row + direction * 2
+                if not piece.has_moved and in_bounds(two, col) and self.at(two, col) is None:
+                    moves.append((two, col))
+            for dc in (-1, 1):
+                r, c = row + direction, col + dc
+                target = self.at(r, c) if in_bounds(r, c) else None
+                if target is not None and target.side != piece.side:
+                    moves.append((r, c))
+        return moves
+
+    def move_piece(self, piece, destination):
+        if destination not in self.legal_moves(piece):
+            return False
+        rook = self.castling_rook_for(piece, destination)
+        if rook is not None:
+            rook_destination = (piece.row, 5 if destination[1] == 6 else 3)
+            rook.dest = rook_destination
+            rook.is_moving = True
+            rook.has_moved = True
+            group = [piece, rook]
+            piece.move_group = group
+            rook.move_group = group
+        piece.dest = destination
+        piece.is_moving = True
+        piece.has_moved = True
+        return True
+
+    def castling_rook_for(self, piece, destination):
+        if piece.kind != "K" or destination[0] != piece.row or destination[1] not in (2, 6):
+            return None
+        home_row = 7 if piece.side == "white" else 0
+        if piece.row != home_row or piece.col != 4:
+            return None
+        rook_col = 7 if destination[1] == 6 else 0
+        rook = self.at(home_row, rook_col)
+        if (rook is None or rook.kind != "R" or rook.side != piece.side
+                or rook.has_moved or rook.is_moving):
+            return None
+        return rook
+
+    def shot_targets(self, shooter):
+        """Return enemies in legal attack lines; sliders stop at the first blocker."""
+        if not shooter.alive:
+            return []
+        row, col = shooter.row, shooter.col
+        enemies = []
+        if shooter.kind in DIRECTIONS:
+            limit = 1 if shooter.kind == "K" else BOARD_SIZE
+            for dr, dc in DIRECTIONS[shooter.kind]:
+                for step in range(1, limit + 1):
+                    r, c = row + dr * step, col + dc * step
+                    if not in_bounds(r, c):
+                        break
+                    occupant = self.at(r, c, shooter)
+                    if occupant is not None:
+                        if occupant.side != shooter.side:
+                            enemies.append(occupant)
+                        break
+        elif shooter.kind == "N":
+            for dr, dc in KNIGHT_STEPS:
+                target = self.at(row + dr, col + dc)
+                if target is not None and target.side != shooter.side:
+                    enemies.append(target)
+        elif shooter.kind == "P":
+            direction = -1 if shooter.side == "white" else 1
+            for dc in (-1, 1):
+                target = self.at(row + direction, col + dc)
+                if target is not None and target.side != shooter.side:
+                    enemies.append(target)
+        return enemies
+
+
+class Game:
+    def __init__(self):
+        pygame.init()
+        pygame.display.set_caption("Xadrez Tatico RTwP")
+        self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        self.clock = pygame.time.Clock()
+        self.font = pygame.font.SysFont("segoeui,arial", 18)
+        self.small_font = pygame.font.SysFont("segoeui,arial", 13)
+        self.large_font = pygame.font.SysFont("segoeui,arial", 34, bold=True)
+        self.board = Board()
+        self.paused = True
+        self.selected = None
+        self.projectiles = []
+        self.particles = []
+        self.ai_timer = random.uniform(1.5, 2.5)
+        self.winner = None
+        self.elapsed = 0.0
+        self.message = "Selecione uma peca branca e escolha uma casa."
+        self.message_timer = 5.0
+
+    def set_message(self, message):
+        self.message = message
+        self.message_timer = 3.5
+
+    def remove_piece(self, piece, impact=True):
+        if not piece.alive:
+            return
+        piece.alive = False
+        piece.is_moving = False
+        if impact:
+            color = RED if piece.side == "white" else BLUE
+            for _ in range(18):
+                self.particles.append(Particle(piece.x, piece.y, color))
+            self.particles.append(Particle(piece.x, piece.y, GOLD, life=0.18, radius=18))
+        if piece.kind == "K":
+            self.winner = "black" if piece.side == "white" else "white"
+            self.selected = None
+
+    def kinetic_collisions(self):
+        pieces = self.board.living()
+        for index, first in enumerate(pieces):
+            if not first.alive:
+                continue
+            for second in pieces[index + 1:]:
+                if not first.alive or not second.alive:
+                    continue
+                if not (first.is_moving or second.is_moving
+                        or first.landed_this_frame or second.landed_this_frame):
+                    continue
+
+                # Knights are airborne between squares and only collide on landing.
+                if ((first.kind == "N" and first.is_moving and not first.landed_this_frame)
+                        or (second.kind == "N" and second.is_moving and not second.landed_this_frame)):
+                    continue
+                first_lands = first.kind == "N" and first.landed_this_frame
+                second_lands = second.kind == "N" and second.landed_this_frame
+                if first_lands and second_lands:
+                    distance_sq = (first.x - second.x) ** 2 + (first.y - second.y) ** 2
+                elif first_lands:
+                    distance_sq = (segment_distance_sq(first.x, first.y, second.prev_x,
+                                                        second.prev_y, second.x, second.y)
+                                   if second.is_moving else
+                                   (first.x - second.x) ** 2 + (first.y - second.y) ** 2)
+                elif second_lands:
+                    distance_sq = (segment_distance_sq(second.x, second.y, first.prev_x,
+                                                        first.prev_y, first.x, first.y)
+                                   if first.is_moving else
+                                   (first.x - second.x) ** 2 + (first.y - second.y) ** 2)
+                elif first.is_moving and second.is_moving:
+                    distance_sq = relative_segment_distance_sq(
+                        first.prev_x - second.prev_x, first.prev_y - second.prev_y,
+                        first.x - second.x, first.y - second.y)
+                elif first.is_moving:
+                    distance_sq = segment_distance_sq(
+                        second.x, second.y, first.prev_x, first.prev_y, first.x, first.y)
+                else:
+                    distance_sq = segment_distance_sq(
+                        first.x, first.y, second.prev_x, second.prev_y, second.x, second.y)
+                collision_radius = first.radius + second.radius
+                if distance_sq > collision_radius * collision_radius:
+                    continue
+
+                if first.side == second.side:
+                    if (first.move_group is not None
+                            and first.move_group is second.move_group):
+                        continue
+                    blocker = first if first.is_moving else second
+                    if blocker.is_moving:
+                        # The piece yields to its ally and returns to its last committed square.
+                        blocker.x, blocker.y = cell_center(blocker.row, blocker.col)
+                        blocker.dest = None
+                        blocker.is_moving = False
+                    continue
+                if first.is_moving and second.is_moving:
+                    self.remove_piece(first)
+                    self.remove_piece(second)
+                elif first.is_moving:
+                    self.remove_piece(second)
+                else:
+                    self.remove_piece(first)
+
+    def update_pieces(self, dt):
+        for piece in self.board.living():
+            piece.flash = max(0.0, piece.flash - dt)
+            piece.cooldown = max(0.0, piece.cooldown - dt)
+            piece.prev_x, piece.prev_y = piece.x, piece.y
+            piece.landed_this_frame = False
+            if not piece.is_moving or piece.dest is None:
+                continue
+            target_x, target_y = cell_center(*piece.dest)
+            dx, dy = target_x - piece.x, target_y - piece.y
+            distance = math.hypot(dx, dy)
+            travel = piece.speed * dt
+            if distance <= travel:
+                piece.x, piece.y = target_x, target_y
+                piece.landed_this_frame = True
+            elif distance:
+                piece.x += dx / distance * travel
+                piece.y += dy / distance * travel
+
+        self.kinetic_collisions()
+        for piece in self.board.living():
+            if piece.is_moving and piece.landed_this_frame and piece.dest is not None:
+                piece.row, piece.col = piece.dest
+                piece.dest = None
+                piece.is_moving = False
+            piece.landed_this_frame = False
+        groups = {id(piece.move_group): piece.move_group for piece in self.board.living()
+                  if piece.move_group is not None}
+        for group in groups.values():
+            if not any(member.alive and member.is_moving for member in group):
+                for member in group:
+                    member.move_group = None
+
+    def fire_weapons(self):
+        for piece in self.board.living():
+            if piece.cooldown > 0:
+                continue
+            targets = self.board.shot_targets(piece)
+            if not targets:
+                continue
+            target = min(targets, key=lambda enemy: (enemy.x - piece.x) ** 2 + (enemy.y - piece.y) ** 2)
+            self.projectiles.append(Projectile(piece, target))
+            piece.cooldown = piece.fire_rate
+
+    def update_projectiles(self, dt):
+        for projectile in self.projectiles:
+            if not projectile.alive:
+                continue
+            target = projectile.target
+            if not target.alive:
+                projectile.alive = False
+                continue
+            projectile.trail.append((projectile.x, projectile.y))
+            if len(projectile.trail) > 5:
+                projectile.trail.pop(0)
+            dx, dy = target.x - projectile.x, target.y - projectile.y
+            distance = math.hypot(dx, dy)
+            travel = projectile.speed * dt
+            if distance <= max(travel, target.radius + 3):
+                target.hp -= projectile.damage
+                target.flash = 0.16
+                for _ in range(5):
+                    self.particles.append(Particle(target.x, target.y, GOLD))
+                projectile.alive = False
+                if target.hp <= 0:
+                    self.remove_piece(target)
+            elif distance:
+                projectile.x += dx / distance * travel
+                projectile.y += dy / distance * travel
+        self.projectiles = [shot for shot in self.projectiles if shot.alive]
+
+    def ai_turn(self):
+        black_pieces = [p for p in self.board.living() if p.side == "black" and not p.is_moving]
+        white_pieces = [p for p in self.board.living() if p.side == "white"]
+        if not black_pieces or not white_pieces:
+            return
+        candidates = []
+        for piece in black_pieces:
+            for destination in self.board.legal_moves(piece):
+                row, col = destination
+                target = self.board.at(row, col)
+                if target is not None and target.side == "white":
+                    score = 100 + target.max_hp / 10
+                    if not target.is_moving:
+                        score += 12
+                else:
+                    x, y = cell_center(row, col)
+                    closest = min(math.hypot(enemy.x - x, enemy.y - y) for enemy in white_pieces)
+                    old_distance = min(math.hypot(enemy.x - piece.x, enemy.y - piece.y)
+                                       for enemy in white_pieces)
+                    score = max(-20, min(20, (old_distance - closest) / 18))
+                    if piece.hp < piece.max_hp * 0.35:
+                        score -= 4
+                    for enemy in white_pieces:
+                        if self.can_shoot_from(piece, destination, enemy):
+                            score += 24
+                score += random.uniform(-4, 4)
+                candidates.append((score, piece, destination))
+        if candidates:
+            _, piece, destination = max(candidates, key=lambda item: item[0])
+            self.board.move_piece(piece, destination)
+
+    def can_shoot_from(self, shooter, origin, target):
+        row, col = origin
+        dr, dc = target.row - row, target.col - col
+        if shooter.kind == "N":
+            return (dr, dc) in KNIGHT_STEPS
+        if shooter.kind == "P":
+            direction = 1 if shooter.side == "black" else -1
+            return dr == direction and abs(dc) == 1
+        if shooter.kind == "K":
+            return max(abs(dr), abs(dc)) == 1
+        if shooter.kind == "R":
+            aligned = dr == 0 or dc == 0
+        elif shooter.kind == "B":
+            aligned = abs(dr) == abs(dc)
+        else:
+            aligned = dr == 0 or dc == 0 or abs(dr) == abs(dc)
+        if not aligned:
+            return False
+        steps = max(abs(dr), abs(dc))
+        step_r = 0 if dr == 0 else dr // abs(dr)
+        step_c = 0 if dc == 0 else dc // abs(dc)
+        for step in range(1, steps):
+            if self.board.at(row + step_r * step, col + step_c * step, shooter):
+                return False
+        return True
+
+    def update_particles(self, dt):
+        for particle in self.particles:
+            particle.life -= dt
+            particle.x += particle.vx * dt
+            particle.y += particle.vy * dt
+            particle.vx *= max(0.0, 1.0 - dt * 2.2)
+            particle.vy *= max(0.0, 1.0 - dt * 2.2)
+        self.particles = [particle for particle in self.particles if particle.life > 0]
+
+    def update(self, dt):
+        self.update_particles(dt)
+        if self.message_timer > 0:
+            self.message_timer -= dt
+        if self.winner:
+            return
+        if self.paused:
+            return
+        self.elapsed += dt
+        self.update_pieces(dt)
+        self.fire_weapons()
+        self.update_projectiles(dt)
+        self.ai_timer -= dt
+        if self.ai_timer <= 0 and not self.winner:
+            self.ai_turn()
+            self.ai_timer = random.uniform(1.5, 2.5)
+
+    def handle_click(self, position):
+        x, y = position
+        col = int((x - BOARD_X) // CELL)
+        row = int((y - BOARD_Y) // CELL)
+        if not in_bounds(row, col):
+            self.selected = None
+            return
+        clicked = self.board.at(row, col)
+        if self.selected is not None and (row, col) in self.board.legal_moves(self.selected):
+            if self.board.move_piece(self.selected, (row, col)):
+                self.set_message(f"{KIND_NAMES[self.selected.kind]} em movimento.")
+                self.selected = None
+                return
+        if clicked is not None and clicked.side == "white" and not clicked.is_moving:
+            self.selected = clicked
+            self.set_message(f"{KIND_NAMES[clicked.kind]} selecionado.")
+        else:
+            self.selected = None
+
+    def handle_events(self):
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return False
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    return False
+                if event.key == pygame.K_SPACE and self.winner is None:
+                    self.paused = not self.paused
+                if event.key == pygame.K_r:
+                    self.__init__()
+            if event.type == pygame.MOUSEBUTTONDOWN:
+                if event.button == 3:
+                    self.selected = None
+                elif event.button == 1 and self.winner is None:
+                    self.handle_click(event.pos)
+        return True
+
+    def draw_text(self, text, x, y, color=WHITE, font=None):
+        image = (font or self.font).render(str(text), True, color)
+        self.screen.blit(image, (x, y))
+
+    def draw_board(self):
+        for row in range(BOARD_SIZE):
+            for col in range(BOARD_SIZE):
+                color = LIGHT_SQUARE if (row + col) % 2 == 0 else DARK_SQUARE
+                rect = pygame.Rect(BOARD_X + col * CELL, BOARD_Y + row * CELL, CELL, CELL)
+                pygame.draw.rect(self.screen, color, rect)
+                if self.selected is not None and (row, col) in self.board.legal_moves(self.selected):
+                    pygame.draw.rect(self.screen, (95, 190, 129, 80), rect)
+                    pygame.draw.circle(self.screen, (83, 169, 118), rect.center, 9)
+
+        if self.selected is not None:
+            rect = pygame.Rect(BOARD_X + self.selected.col * CELL,
+                               BOARD_Y + self.selected.row * CELL, CELL, CELL)
+            pygame.draw.rect(self.screen, GOLD, rect, 4)
+            for enemy in self.board.shot_targets(self.selected):
+                pygame.draw.line(self.screen, (245, 108, 87), (self.selected.x, self.selected.y),
+                                 (enemy.x, enemy.y), 2)
+        pygame.draw.rect(self.screen, (185, 190, 196),
+                         (BOARD_X, BOARD_Y, BOARD_PIXELS, BOARD_PIXELS), 2)
+        for i in range(8):
+            self.draw_text(chr(ord("a") + i), BOARD_X + i * CELL + 46,
+                           BOARD_Y + BOARD_PIXELS + 2, (170, 179, 191), self.small_font)
+            self.draw_text(str(8 - i), BOARD_X - 17, BOARD_Y + i * CELL + 42,
+                           (170, 179, 191), self.small_font)
+
+    def draw_piece(self, piece):
+        x, y = round(piece.x), round(piece.y)
+        fill = (246, 244, 233) if piece.side == "white" else (42, 48, 62)
+        outline = (68, 74, 84) if piece.side == "white" else (211, 216, 226)
+        if piece.flash > 0:
+            fill = GOLD
+        pygame.draw.circle(self.screen, (26, 29, 37), (x + 2, y + 4), 31)
+        pygame.draw.circle(self.screen, fill, (x, y), 29)
+        pygame.draw.circle(self.screen, outline, (x, y), 29, 2)
+        label = self.large_font.render(piece.kind, True, outline)
+        self.screen.blit(label, label.get_rect(center=(x, y - 2)))
+        hp_width = 48
+        hp_ratio = max(0.0, piece.hp / piece.max_hp)
+        pygame.draw.rect(self.screen, (43, 47, 54), (x - hp_width // 2, y + 33, hp_width, 5))
+        hp_color = GREEN if hp_ratio > 0.5 else GOLD if hp_ratio > 0.25 else RED
+        pygame.draw.rect(self.screen, hp_color,
+                         (x - hp_width // 2, y + 33, int(hp_width * hp_ratio), 5))
+        cooldown_ratio = 1.0 - min(1.0, piece.cooldown / piece.fire_rate)
+        pygame.draw.rect(self.screen, (43, 47, 54), (x - hp_width // 2, y + 40, hp_width, 3))
+        pygame.draw.rect(self.screen, BLUE,
+                         (x - hp_width // 2, y + 40, int(hp_width * cooldown_ratio), 3))
+        if piece.is_moving and piece.dest:
+            tx, ty = cell_center(*piece.dest)
+            self.draw_dashed_line((x, y), (tx, ty), (255, 255, 255), 2)
+
+    def draw_dashed_line(self, start, end, color, width=1):
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        length = math.hypot(dx, dy)
+        if length == 0:
+            return
+        ux, uy = dx / length, dy / length
+        for position in range(0, int(length), 14):
+            end_pos = min(position + 7, length)
+            pygame.draw.line(self.screen, color,
+                             (start[0] + ux * position, start[1] + uy * position),
+                             (start[0] + ux * end_pos, start[1] + uy * end_pos), width)
+
+    def draw_panel(self):
+        pygame.draw.rect(self.screen, PANEL,
+                         (PANEL_X, 24, WIDTH - PANEL_X - 16, HEIGHT - 48), border_radius=12)
+        state = "PAUSADO  |  TATICO" if self.paused else "EM EXECUCAO"
+        state_color = BLUE if self.paused else GREEN
+        self.draw_text(state, PANEL_X + 16, 44, state_color, self.font)
+        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 76), (WIDTH - 28, 76), 1)
+        self.draw_text("XADREZ TATICO", PANEL_X + 16, 94, WHITE, self.font)
+        self.draw_text("RTwP  /  combate cinetico", PANEL_X + 16, 121,
+                       (166, 177, 194), self.small_font)
+        self.draw_text(f"Tempo: {int(self.elapsed // 60):02}:{int(self.elapsed % 60):02}",
+                       PANEL_X + 16, 158, WHITE, self.font)
+        white_count = sum(p.side == "white" for p in self.board.living())
+        black_count = sum(p.side == "black" for p in self.board.living())
+        self.draw_text(f"Brancas: {white_count}", PANEL_X + 16, 194, (244, 241, 230))
+        self.draw_text(f"Pretas:   {black_count}", PANEL_X + 16, 220, (190, 199, 215))
+        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 254), (WIDTH - 28, 254), 1)
+        self.draw_text("CONTROLES", PANEL_X + 16, 272, GOLD, self.small_font)
+        controls = [
+            "ESPACO  Pausar / executar",
+            "Clique  Selecionar / mover",
+            "Botao direito  Desselecionar",
+            "R  Reiniciar     ESC  Sair",
+        ]
+        for index, line in enumerate(controls):
+            self.draw_text(line, PANEL_X + 16, 299 + index * 24,
+                           (205, 211, 221), self.small_font)
+        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 407), (WIDTH - 28, 407), 1)
+        self.draw_text("COMBATE", PANEL_X + 16, 423, GOLD, self.small_font)
+        self.draw_text("HP: barra verde / amarela / vermelha", PANEL_X + 16, 450,
+                       (205, 211, 221), self.small_font)
+        self.draw_text("Recarga: barra azul", PANEL_X + 16, 473,
+                       (205, 211, 221), self.small_font)
+        self.draw_text("Impacto direto elimina ao colidir.", PANEL_X + 16, 508,
+                       (205, 211, 221), self.small_font)
+        self.draw_text("Projeteis causam dano a distancia.", PANEL_X + 16, 531,
+                       (205, 211, 221), self.small_font)
+        if self.selected is not None:
+            piece = self.selected
+            pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 570),
+                             (WIDTH - 28, 570), 1)
+            self.draw_text("PECA SELECIONADA", PANEL_X + 16, 586, GOLD, self.small_font)
+            self.draw_text(f"{KIND_NAMES[piece.kind]} branca", PANEL_X + 16, 610)
+            self.draw_text(f"HP {int(piece.hp)} / {piece.max_hp}", PANEL_X + 16, 638,
+                           (205, 211, 221), self.small_font)
+        if self.message_timer > 0:
+            pygame.draw.rect(self.screen, (39, 46, 59),
+                             (PANEL_X + 12, HEIGHT - 91, WIDTH - PANEL_X - 40, 42),
+                             border_radius=7)
+            self.draw_text(self.message, PANEL_X + 20, HEIGHT - 78,
+                           (221, 225, 233), self.small_font)
+
+    def draw_effects(self):
+        for projectile in self.projectiles:
+            for index, point in enumerate(projectile.trail):
+                radius = max(1, 5 - index)
+                pygame.draw.circle(self.screen, (255, 192, 87), (round(point[0]), round(point[1])), radius)
+            pygame.draw.circle(self.screen, (255, 225, 142),
+                               (round(projectile.x), round(projectile.y)), 5)
+        for particle in self.particles:
+            ratio = max(0.0, particle.life / particle.max_life)
+            color = tuple(int(channel * ratio) for channel in particle.color)
+            pygame.draw.circle(self.screen, color, (round(particle.x), round(particle.y)),
+                               max(1, int(particle.radius * ratio)))
+
+    def draw_overlay(self):
+        if self.winner:
+            shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            shade.fill((8, 10, 15, 205))
+            self.screen.blit(shade, (0, 0))
+            title = "VITORIA!" if self.winner == "white" else "DERROTA"
+            subtitle = "O rei inimigo foi destruido." if self.winner == "white" else "Seu rei foi destruido."
+            text = self.large_font.render(title, True, GOLD if self.winner == "white" else RED)
+            self.screen.blit(text, text.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 30)))
+            sub = self.font.render(subtitle + "  Pressione R para reiniciar.", True, WHITE)
+            self.screen.blit(sub, sub.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 20)))
+
+    def draw(self):
+        self.screen.fill(BG)
+        self.draw_board()
+        for piece in self.board.living():
+            self.draw_piece(piece)
+        self.draw_effects()
+        self.draw_panel()
+        self.draw_overlay()
+        pygame.display.flip()
+
+    def run(self):
+        running = True
+        while running:
+            dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
+            running = self.handle_events()
+            self.update(dt)
+            self.draw()
+        pygame.quit()
+
+
+def main():
+    Game().run()
+
+
+if __name__ == "__main__":
+    main()
