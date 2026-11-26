@@ -17,14 +17,16 @@ A partida começa **pausada**. Pressione **Espaço** para alternar entre pausa t
 | Clique direito | Desseleciona |
 | Clique em uma ordem no painel | Cancela o movimento pendente |
 | Arrastar uma ordem no painel | Reordena os movimentos pendentes |
+| Roda do mouse sobre a fila ou botões `[<]` / `[>]` | Navega pelas ordens pendentes |
 | Espaço | Pausa ou retoma a partida |
 | L | Abre ou fecha o histórico de movimentos e abates |
+| Botão **VER TUDO [L]** no painel | Abre o histórico completo |
 | R | Reinicia, inclusive após vitória ou derrota |
 | Esc | Sai do jogo |
 
 As peças são representadas pelas figuras tradicionais de xadrez: ♔/♚ rei, ♕/♛ rainha, ♖/♜ torre, ♗/♝ bispo, ♘/♞ cavalo e ♙/♟ peão. Ao selecionar uma peça, as casas atualmente legais ficam destacadas e linhas vermelhas indicam inimigos em suas linhas de tiro. A barra de cor sob cada peça mostra seu HP; a barra azul mostra a recarga do disparo. O painel indica o estado da partida, o tempo, a quantidade de peças e a ordem dos movimentos.
 
-Pressione **L** para consultar o histórico da partida. Ele registra cada deslocamento concluído e cada abate, com o tempo de jogo, os lados e as casas; um movimento longo aparece em etapas, e o roque registra rei e torre. Use as setas, Page Up/Down ou a roda do mouse para navegar. Abrir o histórico não pausa o jogo; Espaço continua disponível. O histórico é limpo ao reiniciar e não é salvo em arquivo.
+Os eventos mais recentes aparecem no painel lateral. Pressione **L** ou clique em **VER TUDO [L]** para consultar o histórico completo. Ele registra cada deslocamento concluído e cada abate, com o tempo de jogo, os lados e as casas; um movimento longo aparece em etapas, e o roque registra rei e torre. Use as setas, Page Up/Down ou a roda do mouse para navegar e **L**, **Esc** ou **[X]** para fechar. Abrir o histórico não pausa o jogo; Espaço continua disponível. O histórico é limpo ao reiniciar e não é salvo em arquivo.
 
 ## Movimento e fila
 

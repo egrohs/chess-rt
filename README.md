@@ -17,15 +17,19 @@ O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma pe
 |---|---|
 | Espaço | Pausar ou retomar |
 | L | Abrir ou fechar o histórico da partida |
+| VER TUDO [L] no painel | Abrir o histórico completo |
 | Clique esquerdo | Selecionar peça ou indicar destino |
 | Arrastar peça branca | Definir destino, inclusive uma casa ocupada por aliada |
 | Clique direito | Desselecionar |
 | Clique em uma ordem no painel | Cancelar movimento pendente |
 | Arrastar uma ordem no painel | Reordenar movimentos pendentes |
+| Roda do mouse sobre a fila ou `[<]` / `[>]` | Navegar pela fila |
 | R | Reiniciar a partida |
 | Esc | Sair |
 
 Consulte o [manual de regras](MANUAL.md) para detalhes sobre movimentos, fila, combate e diferenças em relação ao xadrez tradicional.
+
+O painel mostra os eventos recentes; o histórico completo fica disponível durante e após a partida. Ele é mantido em memória e apagado ao reiniciar.
 
 ## Testes
 

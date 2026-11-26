@@ -10,7 +10,7 @@ import pygame
 from chess_rt import (
     Board, Game, Piece, Projectile, cell_center, PANEL_X, QUEUE_FIRST_Y,
     QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH, KINDS, PROJECTILE_COLORS,
-    LIGHT_SQUARE, DARK_SQUARE,
+    LIGHT_SQUARE, DARK_SQUARE, LOG_BUTTON_RECT, LOG_CLOSE_RECT, LOG_PREVIEW_ROWS,
 )
 
 
@@ -722,6 +722,31 @@ class InterfaceAndTimeTests(GameTestCase):
         self.assertEqual(self.game.game_log, [])
         self.assertFalse(self.game.log_open)
 
+    def test_log_preview_and_clickable_history_after_game_over(self):
+        for i in range(8):
+            self.game.log_event(f"Evento {i}")
+        drawn = []
+        with patch.object(self.game, "draw_fitted_text",
+                          side_effect=lambda text, *args: drawn.append(text)):
+            self.game.draw_panel()
+        self.assertEqual(drawn[:LOG_PREVIEW_ROWS], self.game.game_log[-LOG_PREVIEW_ROWS:])
+        self.game.winner = "white"
+        self.game.draw()
+        self.click_panel(LOG_BUTTON_RECT.center)
+        self.assertTrue(self.game.log_open)
+        self.click_panel(LOG_CLOSE_RECT.center)
+        self.assertFalse(self.game.log_open)
+
+    def test_mouse_wheel_scrolls_queue_without_opening_history(self):
+        pawn = self.add("P", "white", 6, 4)
+        self.game.move_queue = [(pawn, (row, 0), False) for row in range(8)]
+        pygame.event.clear()
+        with patch("pygame.mouse.get_pos", return_value=(PANEL_X + 25, QUEUE_FIRST_Y + 5)):
+            pygame.event.post(pygame.event.Event(pygame.MOUSEWHEEL, y=-1, x=0))
+            self.game.handle_events()
+        self.assertEqual(self.game.queue_offset, 1)
+        self.assertFalse(self.game.log_open)
+
     def test_initial_pause_and_space_toggle(self):
         game = Game()
         self.assertTrue(game.paused)
@@ -904,7 +929,7 @@ class InterfaceAndTimeTests(GameTestCase):
                                      tuple(int(channel * 0.65) for channel in color))
         self.game.draw_panel()
         for index, kind in enumerate(KINDS):
-            position = (PANEL_X + 20 + (index % 2) * 112, 500 + (index // 2) * 20)
+            position = (PANEL_X + 20 + (index % 3) * 106, 129 + (index // 3) * 20)
             self.assertEqual(self.game.screen.get_at(position)[:3], PROJECTILE_COLORS[kind])
 
     def test_chess_images_cover_all_pieces_colors_and_damage_flash(self):

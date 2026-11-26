@@ -12,14 +12,17 @@ BOARD_X = 24
 BOARD_Y = 64
 BOARD_PIXELS = BOARD_SIZE * CELL
 PANEL_X = BOARD_X + BOARD_PIXELS + 24
-WIDTH = PANEL_X + 260
+WIDTH = PANEL_X + 360
 HEIGHT = BOARD_Y + BOARD_PIXELS + 24
 FPS = 60
-QUEUE_FIRST_Y = 645
-QUEUE_ROW_HEIGHT = 22
+QUEUE_FIRST_Y = 280
+QUEUE_ROW_HEIGHT = 32
 QUEUE_ROWS = 6
-QUEUE_NAV_Y = 777
+QUEUE_NAV_Y = QUEUE_FIRST_Y + QUEUE_ROWS * QUEUE_ROW_HEIGHT
 LOG_VISIBLE_ROWS = 24
+LOG_BUTTON_RECT = pygame.Rect(PANEL_X + 204, 512, 120, 27)
+LOG_CLOSE_RECT = pygame.Rect(BOARD_X + BOARD_PIXELS - 121, BOARD_Y + 59, 52, 29)
+LOG_PREVIEW_ROWS = 5
 
 BG = (20, 23, 31)
 PANEL = (29, 34, 45)
@@ -766,7 +769,7 @@ class Game:
     def handle_queue_press(self, position):
         x, y = position
         _, orders, capacity = self.queue_view()
-        if QUEUE_NAV_Y <= y < QUEUE_NAV_Y + 18:
+        if QUEUE_NAV_Y <= y < QUEUE_NAV_Y + 25:
             if PANEL_X + 16 <= x < PANEL_X + 66:
                 self.queue_offset = max(0, self.queue_offset - capacity)
             elif WIDTH - 78 <= x < WIDTH - 28:
@@ -775,7 +778,8 @@ class Game:
             return True
         index = self.queue_index_at(position)
         if index is None:
-            return PANEL_X <= x < WIDTH - 16 and y >= QUEUE_FIRST_Y
+            return (PANEL_X <= x < WIDTH - 16
+                    and QUEUE_FIRST_Y <= y < QUEUE_NAV_Y + 25)
         self.queue_drag = {"order": self.move_queue[index], "start": position,
                            "position": position, "dragging": False}
         self.queue_scroll_timer = 0.0
@@ -917,15 +921,29 @@ class Game:
                 if event.type == pygame.MOUSEWHEEL:
                     self.log_scroll = max(0, min(max(0, len(self.game_log) - LOG_VISIBLE_ROWS),
                                                  self.log_scroll + event.y))
+                elif (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
+                      and LOG_CLOSE_RECT.collidepoint(event.pos)):
+                    self.log_open = False
                 continue
             if event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 3:
                     self.selected = None
                     self.board_drag = None
+                elif event.button == 1 and LOG_BUTTON_RECT.collidepoint(event.pos):
+                    self.log_open = True
+                    self.queue_drag = None
+                    self.board_drag = None
                 elif event.button == 1 and self.winner is None:
                     if not self.handle_queue_press(event.pos):
                         if not self.start_board_drag(event.pos):
                             self.handle_click(event.pos)
+            if event.type == pygame.MOUSEWHEEL:
+                x, y = pygame.mouse.get_pos()
+                if (PANEL_X <= x < WIDTH - 16
+                        and QUEUE_FIRST_Y <= y < QUEUE_NAV_Y + 25):
+                    _, orders, capacity = self.queue_view()
+                    self.queue_offset = max(0, min(max(0, len(orders) - capacity),
+                                                   self.queue_offset - event.y))
             if event.type == pygame.MOUSEMOTION and self.queue_drag is not None:
                 self.handle_queue_motion(event.pos)
             if event.type == pygame.MOUSEMOTION and self.board_drag is not None:
@@ -941,6 +959,14 @@ class Game:
     def draw_text(self, text, x, y, color=WHITE, font=None):
         image = (font or self.font).render(str(text), True, color)
         self.screen.blit(image, (x, y))
+
+    def draw_fitted_text(self, text, x, y, max_width, color=WHITE, font=None):
+        font = font or self.font
+        if font.size(text)[0] > max_width:
+            while text and font.size(text + "...")[0] > max_width:
+                text = text[:-1]
+            text += "..."
+        self.draw_text(text, x, y, color, font)
 
     def draw_board(self):
         for row in range(BOARD_SIZE):
@@ -1064,64 +1090,46 @@ class Game:
                          (PANEL_X, 24, WIDTH - PANEL_X - 16, HEIGHT - 48), border_radius=12)
         state = "PAUSADO  |  TATICO" if self.paused else "EM EXECUCAO"
         state_color = BLUE if self.paused else GREEN
-        self.draw_text(state, PANEL_X + 16, 44, state_color, self.font)
-        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 76), (WIDTH - 28, 76), 1)
-        self.draw_text("XADREZ TATICO", PANEL_X + 16, 94, WHITE, self.font)
-        self.draw_text("RTwP  /  combate a distancia", PANEL_X + 16, 121,
-                       (166, 177, 194), self.small_font)
+        self.draw_text(state, PANEL_X + 16, 42, state_color, self.font)
         self.draw_text(f"Tempo: {int(self.elapsed // 60):02}:{int(self.elapsed % 60):02}",
-                       PANEL_X + 16, 158, WHITE, self.font)
+                       PANEL_X + 220, 42, WHITE, self.small_font)
         white_count = sum(p.side == "white" for p in self.board.living())
         black_count = sum(p.side == "black" for p in self.board.living())
-        self.draw_text(f"Brancas: {white_count}", PANEL_X + 16, 194, (244, 241, 230))
-        self.draw_text(f"Pretas:   {black_count}", PANEL_X + 16, 220, (190, 199, 215))
-        waiting_count = len(self.visible_move_queue(self.active_white_move()))
-        self.draw_text(f"Ordens na fila: {waiting_count}", PANEL_X + 16, 243,
-                       (205, 211, 221), self.small_font)
-        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 254), (WIDTH - 28, 254), 1)
-        self.draw_text("CONTROLES", PANEL_X + 16, 272, GOLD, self.small_font)
-        controls = [
-            "ESPACO  Pausar / executar",
-            "Clique  Selecionar / mover",
-            "Botao direito  Desselecionar",
-            "L  Historico    R  Reiniciar",
-            "ESC  Sair",
-        ]
-        for index, line in enumerate(controls):
-            self.draw_text(line, PANEL_X + 16, 299 + index * 24,
-                           (205, 211, 221), self.small_font)
-        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 423), (WIDTH - 28, 423), 1)
-        self.draw_text("COMBATE", PANEL_X + 16, 432, GOLD, self.small_font)
-        self.draw_text("HP: barra verde / amarela / vermelha", PANEL_X + 16, 450,
-                       (205, 211, 221), self.small_font)
-        self.draw_text("Recarga: barra azul", PANEL_X + 16, 473,
-                       (205, 211, 221), self.small_font)
+        self.draw_text(f"Brancas: {white_count}     Pretas: {black_count}",
+                       PANEL_X + 16, 73, (205, 211, 221), self.small_font)
+        self.draw_text("CORES DOS TIROS", PANEL_X + 16, 101, GOLD, self.small_font)
         for index, kind in enumerate(KINDS):
-            x = PANEL_X + 20 + (index % 2) * 112
-            y = 493 + (index // 2) * 20
+            x = PANEL_X + 20 + (index % 3) * 106
+            y = 122 + (index // 3) * 20
             pygame.draw.circle(self.screen, PROJECTILE_COLORS[kind], (x, y + 7), 5)
             self.draw_text(KIND_NAMES[kind], x + 12, y, (205, 211, 221), self.small_font)
         if self.selected is not None:
             piece = self.selected
-            self.draw_text(f"Selecionada: {KIND_NAMES[piece.kind]} branca",
-                           PANEL_X + 16, 556, GOLD, self.small_font)
-            self.draw_text(f"HP {int(piece.hp)} / {piece.max_hp}", PANEL_X + 16, 576,
-                           (205, 211, 221), self.small_font)
-        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 610),
-                         (WIDTH - 28, 610), 1)
-        self.draw_text("FILA: ARRASTE / CLIQUE [X]", PANEL_X + 16, 622, (84, 220, 232),
-                       self.small_font)
+            self.draw_text(f"Selecionada: {KIND_NAMES[piece.kind]}  |  HP {int(piece.hp)}/{piece.max_hp}",
+                           PANEL_X + 16, 176, GOLD, self.small_font)
+        else:
+            self.draw_text("Selecione uma peca branca.", PANEL_X + 16, 176,
+                           (160, 170, 185), self.small_font)
+        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 205),
+                         (WIDTH - 28, 205), 1)
         active_move, queued_orders, capacity = self.queue_view()
+        self.draw_text(f"FILA DE MOVIMENTOS  ({len(queued_orders)} pendentes)",
+                       PANEL_X + 16, 218, (84, 220, 232), self.font)
+        self.draw_text("Arraste para ordenar  |  Clique para cancelar",
+                       PANEL_X + 16, 250, (180, 193, 210), self.small_font)
         if active_move is None and not queued_orders:
-            self.draw_text("Nenhuma ordem aguardando.", PANEL_X + 16, 645,
+            self.draw_text("Nenhuma ordem aguardando.", PANEL_X + 16, QUEUE_FIRST_Y + 7,
                            (160, 170, 185), self.small_font)
         else:
             line = 0
             if active_move is not None:
                 row, col = self.active_order_destination(active_move)
                 square = f"{chr(ord('a') + col)}{8 - row}"
+                pygame.draw.rect(self.screen, (39, 68, 77),
+                                 (PANEL_X + 12, QUEUE_FIRST_Y, WIDTH - PANEL_X - 40,
+                                  QUEUE_ROW_HEIGHT - 2), border_radius=5)
                 self.draw_text(f"1. Em curso: {KIND_NAMES[active_move.kind]} -> {square}",
-                               PANEL_X + 16, 645, (84, 220, 232), self.small_font)
+                               PANEL_X + 20, QUEUE_FIRST_Y + 7, (84, 220, 232), self.small_font)
                 line = 1
             first_number = 2 if active_move is not None else 1
             for index, (piece, destination, kind) in enumerate(
@@ -1129,14 +1137,15 @@ class Game:
                     start=first_number + self.queue_offset):
                 square = f"{chr(ord('a') + destination[1])}{8 - destination[0]}"
                 label = "Auto " if kind is True else ""
-                if (self.queue_drag is not None
-                        and queued_orders[index - first_number] is self.queue_drag["order"]):
-                    pygame.draw.rect(self.screen, (48, 73, 85),
-                                     (PANEL_X + 12, QUEUE_FIRST_Y + line * QUEUE_ROW_HEIGHT,
-                                      WIDTH - PANEL_X - 40, QUEUE_ROW_HEIGHT), border_radius=4)
-                self.draw_text(f"{index}. {label}{KIND_NAMES[piece.kind]} -> {square}  [X]",
-                               PANEL_X + 16, QUEUE_FIRST_Y + line * QUEUE_ROW_HEIGHT,
-                               (220, 229, 236), self.small_font)
+                dragging = (self.queue_drag is not None
+                            and queued_orders[index - first_number] is self.queue_drag["order"])
+                y = QUEUE_FIRST_Y + line * QUEUE_ROW_HEIGHT
+                pygame.draw.rect(self.screen, (48, 73, 85) if dragging else (38, 44, 56),
+                                 (PANEL_X + 12, y, WIDTH - PANEL_X - 40,
+                                  QUEUE_ROW_HEIGHT - 2), border_radius=5)
+                self.draw_text(f"{index}.  {label}{KIND_NAMES[piece.kind]} -> {square}",
+                               PANEL_X + 20, y + 7, (220, 229, 236), self.small_font)
+                self.draw_text("[X]", WIDTH - 61, y + 7, RED, self.small_font)
                 line += 1
             if self.queue_drag is not None and self.queue_drag["dragging"]:
                 target = self.queue_index_at(self.queue_drag["position"])
@@ -1149,17 +1158,39 @@ class Game:
                     pygame.draw.line(self.screen, GOLD, (PANEL_X + 12, y),
                                      (WIDTH - 28, y), 2)
             if len(queued_orders) > capacity:
-                self.draw_text("[<]", PANEL_X + 16, QUEUE_NAV_Y, WHITE, self.small_font)
+                self.draw_text("[<]", PANEL_X + 16, QUEUE_NAV_Y + 3, WHITE, self.small_font)
                 self.draw_text(f"{self.queue_offset + 1}-{min(len(queued_orders), self.queue_offset + capacity)}"
                                f" / {len(queued_orders)}",
-                               PANEL_X + 88, QUEUE_NAV_Y, (160, 170, 185), self.small_font)
-                self.draw_text("[>]", WIDTH - 78, QUEUE_NAV_Y, WHITE, self.small_font)
+                               PANEL_X + 140, QUEUE_NAV_Y + 3, (160, 170, 185), self.small_font)
+                self.draw_text("[>]", WIDTH - 78, QUEUE_NAV_Y + 3, WHITE, self.small_font)
+        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 503),
+                         (WIDTH - 28, 503), 1)
+        self.draw_text("HISTORICO", PANEL_X + 16, 516, GOLD, self.font)
+        pygame.draw.rect(self.screen, (48, 73, 95), LOG_BUTTON_RECT, border_radius=5)
+        self.draw_text("VER TUDO [L]", LOG_BUTTON_RECT.x + 10, LOG_BUTTON_RECT.y + 6,
+                       WHITE, self.small_font)
+        recent = self.game_log[-LOG_PREVIEW_ROWS:]
+        if not recent:
+            self.draw_text("Nenhum movimento ou abate.", PANEL_X + 16, 555,
+                           (160, 170, 185), self.small_font)
+        for index, entry in enumerate(recent):
+            y = 552 + index * 27
+            pygame.draw.rect(self.screen, (38, 44, 56),
+                             (PANEL_X + 12, y, WIDTH - PANEL_X - 40, 24), border_radius=4)
+            self.draw_fitted_text(entry, PANEL_X + 18, y + 4, WIDTH - PANEL_X - 54,
+                                  (220, 229, 236), self.small_font)
+        self.draw_text("ESPACO: pausa  |  R: reiniciar  |  ESC: sair",
+                       PANEL_X + 16, 720, (180, 193, 210), self.small_font)
+        self.draw_text("Pecas: arraste para mover  |  Direito: limpar selecao",
+                       PANEL_X + 16, 742, (180, 193, 210), self.small_font)
+        self.draw_text("HP: verde/amarelo/vermelho  |  Recarga: azul",
+                       PANEL_X + 16, 764, (180, 193, 210), self.small_font)
         if self.message_timer > 0:
             pygame.draw.rect(self.screen, (39, 46, 59),
-                             (PANEL_X + 12, HEIGHT - 91, WIDTH - PANEL_X - 40, 42),
+                             (PANEL_X + 12, HEIGHT - 77, WIDTH - PANEL_X - 40, 36),
                              border_radius=7)
-            self.draw_text(self.message, PANEL_X + 20, HEIGHT - 78,
-                           (221, 225, 233), self.small_font)
+            self.draw_fitted_text(self.message, PANEL_X + 20, HEIGHT - 66,
+                                  WIDTH - PANEL_X - 56, (221, 225, 233), self.small_font)
 
     def draw_effects(self):
         for projectile in self.projectiles:
@@ -1197,6 +1228,8 @@ class Game:
         pygame.draw.rect(self.screen, PANEL, rect, border_radius=12)
         pygame.draw.rect(self.screen, BLUE, rect, 2, border_radius=12)
         self.draw_text("HISTORICO DA PARTIDA", rect.x + 24, rect.y + 20, GOLD, self.font)
+        pygame.draw.rect(self.screen, (48, 73, 95), LOG_CLOSE_RECT, border_radius=5)
+        self.draw_text("[X]", LOG_CLOSE_RECT.x + 15, LOG_CLOSE_RECT.y + 7, WHITE, self.small_font)
         self.draw_text("L / ESC: fechar   Setas, Page Up/Down ou roda: navegar",
                        rect.x + 24, rect.y + 50, (180, 193, 210), self.small_font)
         end = max(0, len(self.game_log) - self.log_scroll)
@@ -1218,8 +1251,8 @@ class Game:
         self.draw_move_queue()
         self.draw_board_drag()
         self.draw_effects()
-        self.draw_panel()
         self.draw_overlay()
+        self.draw_panel()
         if self.log_open:
             self.draw_game_log()
         pygame.display.flip()
