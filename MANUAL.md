@@ -13,7 +13,7 @@ A partida começa **pausada**. Pressione **Espaço** para alternar entre pausa t
 | Clique esquerdo numa peça branca parada | Seleciona a peça |
 | Clique esquerdo numa casa | Define o destino da peça selecionada |
 | Clique esquerdo em outra peça branca | Troca a seleção |
-| Arrastar uma peça branca parada até uma casa | Define o destino, mesmo se ocupado por uma aliada |
+| Arrastar a partir de qualquer ponto da casa de uma peça branca parada | Define o destino, mesmo se ocupado por uma aliada |
 | Clique direito | Desseleciona |
 | Clique em uma ordem no painel | Cancela o movimento pendente |
 | Arrastar uma ordem no painel | Reordena os movimentos pendentes |

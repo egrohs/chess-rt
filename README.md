@@ -19,7 +19,7 @@ O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma pe
 | L | Abrir ou fechar o histórico da partida |
 | VER TUDO [L] no painel | Abrir o histórico completo |
 | Clique esquerdo | Selecionar peça ou indicar destino |
-| Arrastar peça branca | Definir destino, inclusive uma casa ocupada por aliada |
+| Arrastar a partir da casa de uma peça branca | Definir destino, inclusive uma casa ocupada por aliada |
 | Clique direito | Desselecionar |
 | Clique em uma ordem no painel | Cancelar movimento pendente |
 | Arrastar uma ordem no painel | Reordenar movimentos pendentes |

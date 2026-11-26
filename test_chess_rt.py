@@ -11,6 +11,7 @@ from chess_rt import (
     Board, Game, Piece, Projectile, cell_center, PANEL_X, QUEUE_FIRST_Y,
     QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH, KINDS, PROJECTILE_COLORS,
     LIGHT_SQUARE, DARK_SQUARE, LOG_BUTTON_RECT, LOG_CLOSE_RECT, LOG_PREVIEW_ROWS,
+    BOARD_X, BOARD_Y, CELL,
 )
 
 
@@ -632,6 +633,31 @@ class CombatTests(GameTestCase):
 
 
 class InterfaceAndTimeTests(GameTestCase):
+    def test_drag_uses_initial_square_even_without_mouse_motion_event(self):
+        rook = self.add("R", "white", 7, 0)
+        other = self.add("P", "white", 6, 4)
+        self.add("P", "white", 7, 2)
+        self.game.selected = other
+        start = (BOARD_X + 3, BOARD_Y + 7 * CELL + 3)
+        end = cell_center(7, 2)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=start))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=end))
+        self.assertTrue(self.game.handle_events())
+        self.assertEqual(self.game.move_queue, [(rook, (7, 2), False)])
+        self.assertIsNone(self.game.selected)
+
+    def test_small_click_within_origin_square_still_selects_piece(self):
+        rook = self.add("R", "white", 7, 0)
+        start = (BOARD_X + 4, BOARD_Y + 7 * CELL + 4)
+        end = (start[0] + 1, start[1] + 1)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=start))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=end))
+        self.game.handle_events()
+        self.assertIs(self.game.selected, rook)
+        self.assertFalse(self.game.move_queue)
+
     def test_drag_onto_ally_queues_move_and_resumes_after_it_leaves(self):
         rook = self.add("R", "white", 7, 0)
         ally = self.add("P", "white", 7, 2)

@@ -731,11 +731,15 @@ class Game:
         self.board_drag = None
         if drag is None:
             return
-        if not drag["dragging"]:
+        start = drag["start"]
+        start_square = (int((start[1] - BOARD_Y) // CELL),
+                        int((start[0] - BOARD_X) // CELL))
+        end_square = (int((position[1] - BOARD_Y) // CELL),
+                      int((position[0] - BOARD_X) // CELL))
+        if not drag["dragging"] and end_square == start_square:
             self.handle_click(position)
             return
-        x, y = position
-        row, col = int((y - BOARD_Y) // CELL), int((x - BOARD_X) // CELL)
+        row, col = end_square
         if not in_bounds(row, col):
             self.set_message("Destino fora do tabuleiro.")
             return
