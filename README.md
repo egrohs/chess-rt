@@ -4,7 +4,7 @@ Um jogo de xadrez para um jogador, com pausa tática, movimentos contínuos e co
 
 ## Instalação e execução
 
-É necessário ter Python 3, `pygame-ce` e uma fonte de sistema com símbolos de xadrez, como Segoe UI Symbol, DejaVu Sans ou Symbola. As imagens das peças são geradas a partir desses símbolos; não há arquivos externos de imagens ou áudio.
+É necessário ter Python 3, `pygame-ce` e uma fonte de sistema com símbolos de xadrez, como Segoe UI Symbol, DejaVu Sans ou Symbola. As imagens das peças são geradas a partir desses símbolos. Os efeitos sonoros ficam em `assets/sfx`, junto ao jogo.
 
 ```powershell
 python -m pip install pygame-ce
@@ -34,6 +34,8 @@ Consulte o [manual de regras](MANUAL.md) para detalhes sobre movimentos, fila, c
 O painel mostra os eventos recentes; o histórico completo fica disponível durante e após a partida. Ele é mantido em memória e apagado ao reiniciar.
 
 Ordens que não conseguem avançar aparecem como **AGUARDA**, com o tempo de bloqueio em segundos de jogo. Elas continuam na fila até poderem avançar ou serem canceladas.
+
+Os arquivos `Move.ogg`, `Capture.ogg` e `Checkmate.ogg` são usados respectivamente ao concluir um deslocamento, abater uma peça e terminar a partida. Se algum arquivo ou dispositivo de áudio estiver indisponível, o jogo continua e exibe um aviso no console; se o som de fim de partida não puder ser carregado, usa o de captura. O `Checkmate.ogg` fornecido atualmente não é um áudio válido e precisa ser substituído para reproduzir um efeito próprio.
 
 ## Testes
 

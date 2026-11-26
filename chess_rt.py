@@ -1,7 +1,9 @@
 import math
 import random
 import sys
+import warnings
 from collections import deque
+from pathlib import Path
 
 import pygame
 
@@ -23,6 +25,9 @@ LOG_VISIBLE_ROWS = 24
 LOG_BUTTON_RECT = pygame.Rect(PANEL_X + 204, 512, 120, 27)
 LOG_CLOSE_RECT = pygame.Rect(BOARD_X + BOARD_PIXELS - 121, BOARD_Y + 59, 52, 29)
 LOG_PREVIEW_ROWS = 5
+SFX_DIR = Path(__file__).resolve().parent / "assets" / "sfx"
+SFX_FILES = {"move": "Move.ogg", "capture": "Capture.ogg",
+             "checkmate": "Checkmate.ogg"}
 
 BG = (20, 23, 31)
 PANEL = (29, 34, 45)
@@ -380,6 +385,7 @@ class Game:
         self.font = pygame.font.SysFont("segoeui,arial", 18)
         self.small_font = pygame.font.SysFont("segoeui,arial", 13)
         self.large_font = pygame.font.SysFont("segoeui,arial", 34, bold=True)
+        self.sounds = self.load_sounds()
         self.piece_images = self.create_piece_images()
         self.board = Board()
         self.paused = True
@@ -404,6 +410,30 @@ class Game:
         self.log_scroll = 0
         self.message = "Selecione uma peca branca e escolha uma casa."
         self.message_timer = 5.0
+
+    @staticmethod
+    def load_sounds():
+        sounds = {}
+        if pygame.mixer.get_init() is None:
+            warnings.warn("Audio indisponivel: nao foi possivel inicializar o mixer.", RuntimeWarning)
+            return sounds
+        for event, filename in SFX_FILES.items():
+            path = SFX_DIR / filename
+            try:
+                sounds[event] = pygame.mixer.Sound(str(path))
+            except (pygame.error, OSError) as exc:
+                warnings.warn(f"Som indisponivel ({path}): {exc}", RuntimeWarning)
+        return sounds
+
+    def play_sound(self, event):
+        sound = self.sounds.get(event)
+        if sound is None and event == "checkmate":
+            sound = self.sounds.get("capture")
+        if sound is not None:
+            try:
+                sound.play()
+            except pygame.error as exc:
+                warnings.warn(f"Falha ao reproduzir som ({event}): {exc}", RuntimeWarning)
 
     def create_piece_images(self):
         symbols = "".join(CHESS_SYMBOLS["black"][kind] for kind in KINDS)
@@ -632,6 +662,9 @@ class Game:
         if piece.kind == "K":
             self.winner = "black" if piece.side == "white" else "white"
             self.selected = None
+            self.play_sound("checkmate")
+        elif impact:
+            self.play_sound("capture")
 
     def kinetic_collisions(self):
         pieces = self.board.living()
@@ -699,6 +732,7 @@ class Game:
                 origin = self.square_name(piece.row, piece.col)
                 destination = self.square_name(*piece.dest)
                 self.log_event(f"{self.describe_piece(piece)}: {origin} -> {destination}")
+                self.play_sound("move")
                 piece.row, piece.col = piece.dest
                 piece.dest = None
                 piece.is_moving = False

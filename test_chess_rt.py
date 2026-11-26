@@ -1,6 +1,7 @@
 import os
+import warnings
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
@@ -55,6 +56,17 @@ class GameTestCase(unittest.TestCase):
 
 
 class MovementTests(GameTestCase):
+    def test_move_sound_only_on_successful_arrival(self):
+        rook = self.add("R", "white", 7, 0)
+        with patch.object(self.game, "play_sound") as play:
+            self.assertTrue(self.game.board.move_piece(rook, (7, 1)))
+            self.game.update_pieces(.1)
+            play.assert_not_called()
+            self.game.update_pieces(1)
+            play.assert_called_once_with("move")
+            self.game.update_pieces(.1)
+            play.assert_called_once_with("move")
+
     def test_blocked_order_timer_freezes_on_pause_and_clears_after_release(self):
         rook = self.add("R", "white", 7, 0)
         blocker = self.add("P", "black", 7, 1)
@@ -611,6 +623,55 @@ class BoardRulesTests(unittest.TestCase):
 
 
 class CombatTests(GameTestCase):
+    def test_capture_and_king_destruction_sounds(self):
+        shooter = self.add("R", "white", 4, 0)
+        target = self.add("P", "black", 4, 2)
+        with patch.object(self.game, "play_sound") as play:
+            projectile = Projectile(shooter, target)
+            projectile.x, projectile.y = target.x, target.y
+            self.game.projectiles = [projectile]
+            self.game.update_projectiles(.01)
+            play.assert_not_called()
+            target.hp = 1
+            projectile = Projectile(shooter, target)
+            projectile.x, projectile.y = target.x, target.y
+            self.game.projectiles = [projectile]
+            self.game.update_projectiles(.01)
+            play.assert_called_once_with("capture")
+            king = self.add("K", "black", 3, 3)
+            king.hp = 1
+            projectile = Projectile(shooter, king)
+            projectile.x, projectile.y = king.x, king.y
+            self.game.projectiles = [projectile]
+            self.game.update_projectiles(.01)
+            self.assertEqual(play.call_args_list[-1].args, ("checkmate",))
+            self.assertEqual(play.call_count, 2)
+
+    def test_audio_loading_failure_is_reported_and_checkmate_falls_back(self):
+        capture = Mock()
+        def load(path):
+            if path.endswith("Capture.ogg"):
+                return capture
+            raise pygame.error("invalid sound")
+
+        with patch("pygame.mixer.get_init", return_value=(44100, -16, 2)):
+            with patch("pygame.mixer.Sound", side_effect=load):
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    sounds = self.game.load_sounds()
+        self.assertEqual(len(caught), 2)
+        self.assertIn("Checkmate.ogg", str(caught[1].message))
+        self.game.sounds = sounds
+        self.game.play_sound("checkmate")
+        capture.play.assert_called_once_with()
+        self.game.play_sound("move")
+        self.assertEqual(capture.play.call_count, 1)
+
+    def test_audio_device_failure_is_reported(self):
+        with patch("pygame.mixer.get_init", return_value=None):
+            with self.assertWarnsRegex(RuntimeWarning, "Audio indisponivel"):
+                self.assertEqual(self.game.load_sounds(), {})
+
     def hit_king(self, king):
         shooter = self.add("R", "black" if king.side == "white" else "white", 2, 7)
         projectile = Projectile(shooter, king)
