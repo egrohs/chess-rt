@@ -354,17 +354,73 @@ class MovementTests(GameTestCase):
         self.assertEqual((second.row, second.col), (3, 2))
         self.assertFalse(first.is_moving or second.is_moving)
 
-    def test_both_pieces_competing_for_same_square_are_blocked(self):
-        first = self.add("R", "white", 4, 0)
-        second = self.add("R", "black", 4, 2)
-        self.assertTrue(self.game.board.move_piece(first, (4, 1)))
-        self.assertTrue(self.game.board.move_piece(second, (4, 1)))
-        for _ in range(20):
-            self.game.update_pieces(.05)
-        self.assertEqual((first.row, first.col), (4, 0))
-        self.assertEqual((second.row, second.col), (4, 2))
-        self.assertFalse(first.is_moving or second.is_moving)
-        self.assertTrue(first.alive and second.alive)
+    def test_first_bishop_reserves_square_and_other_waits_until_it_leaves(self):
+        for first_side in ("white", "black"):
+            with self.subTest(first_side=first_side):
+                self.game.board.pieces = []
+                self.game.move_queue = []
+                self.game.black_move_queue = []
+                self.game.active_white_order = None
+                white = self.add("B", "white", 5, 3)
+                black = self.add("B", "black", 3, 5)
+                first = white if first_side == "white" else black
+                second = black if first_side == "white" else white
+                self.game.move_queue.append((white, (4, 4), False))
+                self.game.black_move_queue.append((black, (4, 4), False))
+                start_first = (self.game.start_next_queued_move if first_side == "white"
+                               else self.game.start_black_capture_moves)
+                start_second = (self.game.start_black_capture_moves if first_side == "white"
+                                else self.game.start_next_queued_move)
+                start_first()
+                start_second()
+                self.assertTrue(first.is_moving)
+                self.assertFalse(second.is_moving)
+                second_origin = (second.x, second.y)
+                self.tick(40)
+                self.assertEqual((first.row, first.col), (4, 4))
+                self.assertFalse(second.is_moving)
+                self.assertEqual((second.x, second.y), second_origin)
+                self.assertTrue(self.game.board.move_piece(first, (5, 5)))
+                self.tick(80)
+                self.assertEqual((first.row, first.col), (5, 5))
+                self.assertEqual((second.row, second.col), (4, 4))
+                self.assertFalse(second.is_moving)
+
+    def test_reservation_released_on_interruption_or_destruction(self):
+        for outcome in ("interrupted", "destroyed"):
+            with self.subTest(outcome=outcome):
+                self.game.board.pieces = []
+                first = self.add("R", "black", 4, 0)
+                second = self.add("R", "white", 4, 2)
+                self.assertTrue(self.game.board.move_piece(first, (4, 1)))
+                self.assertFalse(self.game.board.move_piece(second, (4, 1)))
+                if outcome == "destroyed":
+                    self.game.remove_piece(first, impact=False)
+                else:
+                    self.add("P", "black", 4, 1)
+                    self.game.update_pieces(1)
+                    self.game.board.at(4, 1).alive = False
+                self.assertTrue(self.game.board.move_piece(second, (4, 1)))
+
+    def test_castling_respects_both_destination_reservations(self):
+        for reserved in ((7, 5), (7, 6)):
+            with self.subTest(reserved=reserved):
+                self.game.board.pieces = []
+                king = self.add("K", "white", 7, 4)
+                rook = self.add("R", "white", 7, 7)
+                enemy = self.add("R", "black", 5, reserved[1])
+                self.assertTrue(self.game.board.move_piece(enemy, reserved))
+                self.assertFalse(self.game.board.move_piece(king, (7, 6)))
+                self.assertFalse(king.is_moving or rook.is_moving)
+                self.assertFalse(king.has_moved or rook.has_moved)
+
+    def test_knight_reserves_landing_square_during_jump(self):
+        knight = self.add("N", "black", 2, 3)
+        rook = self.add("R", "white", 4, 0)
+        self.assertTrue(self.game.board.move_piece(knight, (4, 4)))
+        self.game.update_pieces(.1)
+        self.assertTrue(knight.is_airborne_knight())
+        self.assertFalse(self.game.board.move_piece(rook, (4, 4)))
 
     def test_collision_with_stationary_ally_does_not_deal_damage(self):
         rook = self.add("R", "white", 7, 0)

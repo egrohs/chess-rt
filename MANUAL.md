@@ -67,6 +67,8 @@ O rei pode mover-se duas casas em direção à torre original, que se desloca si
 
 Quando os centros de duas peças, aliadas ou adversárias, disputam a mesma casa, as peças em movimento são interrompidas e retornam ao centro de sua casa registrada. A proximidade entre trajetórias em casas diferentes não causa colisão. O bloqueio não reduz HP nem destrói peças. O cavalo ignora colisões durante o salto, mas pode ser bloqueado ao aterrissar.
 
+Quando movimentos tentam chegar à mesma casa, o primeiro a iniciar reserva essa casa; os demais aguardam até ela ficar livre, sem repetir a animação. Se houver várias tentativas no mesmo instante de atualização, vale a ordem em que o jogo as inicia. A reserva termina ao concluir ou interromper o deslocamento, ou se a peça for destruída. Uma peça que chega à casa continua ocupando-a normalmente.
+
 ## Combate à distância
 
 Peças **paradas** atiram automaticamente quando sua recarga termina e há inimigos em posições de ataque. A casa atual de cada peça é determinada pela posição física de seu centro, inclusive durante o movimento. Quando um alvo sai de uma casa válida ou sua linha de visão é bloqueada, deixa de receber novos disparos; se voltar a uma posição válida, poderá ser atacado novamente. Uma peça em movimento não dispara; projéteis já lançados continuam em direção ao alvo mesmo que ele deixe a posição válida. A recarga continua avançando durante o movimento.

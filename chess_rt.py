@@ -244,8 +244,16 @@ class Board:
         if destination not in self.legal_moves(piece, capture_destination=capture_destination):
             return False
         rook = self.castling_rook_for(piece, destination)
+        destinations = {destination}
         if rook is not None:
             rook_destination = (piece.row, 5 if destination[1] == 6 else 3)
+            destinations.add(rook_destination)
+        # A destination is reserved from the moment a movement starts until it
+        # ends, so later contenders wait instead of repeatedly colliding.
+        if any(other is not piece and other.is_moving and other.dest in destinations
+               for other in self.living()):
+            return False
+        if rook is not None:
             rook.dest = rook_destination
             rook.is_moving = True
             rook.has_moved = True
