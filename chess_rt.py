@@ -241,19 +241,11 @@ class Board:
         return moves
 
     def move_piece(self, piece, destination, capture_destination=None):
-        if destination not in self.legal_moves(piece, capture_destination=capture_destination):
+        if not self.can_start_move(piece, destination, capture_destination):
             return False
         rook = self.castling_rook_for(piece, destination)
-        destinations = {destination}
         if rook is not None:
             rook_destination = (piece.row, 5 if destination[1] == 6 else 3)
-            destinations.add(rook_destination)
-        # A destination is reserved from the moment a movement starts until it
-        # ends, so later contenders wait instead of repeatedly colliding.
-        if any(other is not piece and other.is_moving and other.dest in destinations
-               for other in self.living()):
-            return False
-        if rook is not None:
             rook.dest = rook_destination
             rook.is_moving = True
             rook.has_moved = True
@@ -264,6 +256,16 @@ class Board:
         piece.is_moving = True
         piece.has_moved = True
         return True
+
+    def can_start_move(self, piece, destination, capture_destination=None):
+        if destination not in self.legal_moves(piece, capture_destination=capture_destination):
+            return False
+        destinations = {destination}
+        rook = self.castling_rook_for(piece, destination)
+        if rook is not None:
+            destinations.add((piece.row, 5 if destination[1] == 6 else 3))
+        return not any(other is not piece and other.is_moving and other.dest in destinations
+                       for other in self.living())
 
     def progress_step(self, piece, destination, automatic=False, pawn_capture=False):
         """Return the next square on the intended move, or None while blocked."""
@@ -393,6 +395,8 @@ class Game:
         self.particles = []
         self.ai_timer = random.uniform(1.5, 2.5)
         self.winner = None
+        self.king_alert = None
+        self.pending_king_alerts = []
         self.elapsed = 0.0
         self.game_log = []
         self.log_open = False
@@ -460,6 +464,150 @@ class Game:
         queue.insert(index, (piece, destination, True))
         if piece.side == "white":
             self.set_message("Abate: avanco prioritario adicionado a fila.")
+
+    def escape_moves(self, king):
+        return [destination for destination in self.board.legal_moves(king)
+                if self.board.at(*destination, ignore=king) is None
+                and self.board.can_start_move(king, destination)]
+
+    def clearing_moves(self, king):
+        moves = []
+        for piece in self.board.living():
+            if (piece.side != king.side or piece is king or piece.is_moving
+                    or max(abs(piece.row - king.row), abs(piece.col - king.col)) != 1):
+                continue
+            for destination in self.board.legal_moves(piece):
+                if (max(abs(destination[0] - king.row), abs(destination[1] - king.col)) > 1
+                        and self.board.at(*destination, ignore=piece) is None
+                        and self.board.can_start_move(piece, destination)):
+                    moves.append((piece, destination))
+        return moves
+
+    def square_threats(self, king, destination):
+        old = king.row, king.col, king.x, king.y
+        king.row, king.col = destination
+        king.x, king.y = cell_center(*destination)
+        try:
+            return sum(king in self.board.shot_targets(enemy)
+                       for enemy in self.board.living() if enemy.side != king.side)
+        finally:
+            king.row, king.col, king.x, king.y = old
+
+    def alert_king_damage(self, king):
+        if self.king_alert is not None:
+            if self.king_alert["king"] is not king:
+                self.pending_king_alerts.append(self.king_alert)
+            self.king_alert = None
+        self.pending_king_alerts = [alert for alert in self.pending_king_alerts
+                                    if alert["king"] is not king]
+        if king.side == "white":
+            self.move_queue.clear()
+            self.active_white_order = None
+            self.queue_drag = None
+            self.board_drag = None
+            self.queue_offset = 0
+        else:
+            self.black_move_queue.clear()
+        self.paused = True
+        self.king_alert = {"king": king, "phase": "choose", "piece": None,
+                           "destination": None}
+        self.selected = None
+        self.log_event(f"{self.describe_piece(king)} sofreu dano: pausa tatica.")
+        if king.is_moving:
+            safe = king.dest is not None and self.square_threats(king, king.dest) == 0
+            self.king_alert.update(phase="ready_escape" if safe else "ready_clear",
+                                   piece=king, destination=king.dest)
+        elif king.side == "black":
+            self.prepare_black_king_response()
+        self.set_message("Rei sob ataque! Prepare a resposta antes de retomar.")
+
+    def prepare_black_king_response(self):
+        alert = self.king_alert
+        king = alert["king"]
+        moves = self.escape_moves(king)
+        if moves:
+            destination = min(moves, key=lambda square: self.square_threats(king, square))
+            piece, phase = king, "ready_escape"
+        else:
+            choices = self.clearing_moves(king)
+            if not choices:
+                return
+            piece, destination = choices[0]
+            phase = "ready_clear"
+        self.black_move_queue.insert(0, (piece, destination, False))
+        alert.update(phase=phase, piece=piece, destination=destination)
+
+    def prepare_white_king_response(self, piece, destination):
+        alert = self.king_alert
+        king = alert["king"]
+        moves = self.escape_moves(king)
+        if piece is king and destination in moves:
+            phase = "ready_escape"
+        elif not moves and (piece, destination) in self.clearing_moves(king):
+            phase = "ready_clear"
+        else:
+            self.set_message("Mova o rei; se cercado, libere uma casa adjacente.")
+            return
+        self.move_queue.insert(0, (piece, destination, False))
+        alert.update(phase=phase, piece=piece, destination=destination)
+        self.selected = None
+        self.set_message("Resposta preparada. Pressione ESPACO para continuar.")
+
+    def resume_from_king_alert(self):
+        alert = self.king_alert
+        if alert is None:
+            return True
+        if alert["phase"] != "choose":
+            return True
+        king = alert["king"]
+        if self.escape_moves(king) or self.clearing_moves(king):
+            self.set_message("Prepare a fuga do rei antes de continuar.")
+            return False
+        if king.is_moving or any(p.side == king.side and p.is_moving for p in self.board.living()):
+            alert.update(phase="ready_clear", piece=None, destination=None)
+            return True
+        self.log_event(f"{self.describe_piece(king)} sem fuga: partida retomada.")
+        self.set_message("Rei sem fuga disponivel: partida retomada com risco.")
+        return self.finish_king_alert()
+
+    def finish_king_alert(self):
+        self.king_alert = None
+        while self.pending_king_alerts:
+            alert = self.pending_king_alerts.pop()
+            if alert["king"].alive:
+                self.king_alert = alert
+                self.paused = True
+                self.set_message("Rei sob ataque: conclua a outra resposta.")
+                return False
+        return True
+
+    def update_king_response(self):
+        alert = self.king_alert
+        if alert is None or alert["phase"] == "choose":
+            return
+        piece, destination = alert["piece"], alert["destination"]
+        if piece is None:
+            if any(p.side == alert["king"].side and p.is_moving for p in self.board.living()):
+                return
+        elif piece.is_moving:
+            return
+        elif (piece.alive and (piece.row, piece.col) == destination
+              and alert["phase"] == "ready_escape"):
+            self.finish_king_alert()
+            return
+        else:
+            queue = self.move_queue if alert["king"].side == "white" else self.black_move_queue
+            if any(order[0] is piece and order[1] == destination for order in queue):
+                if (alert["king"].side == "white"
+                        and any(p.side == "white" and p.is_moving for p in self.board.living())):
+                    return
+                queue[:] = [order for order in queue
+                            if not (order[0] is piece and order[1] == destination)]
+        alert.update(phase="choose", piece=None, destination=None)
+        self.paused = True
+        if alert["king"].side == "black":
+            self.prepare_black_king_response()
+        self.set_message("Rei sob ataque: prepare uma fuga.")
 
     @staticmethod
     def describe_piece(piece):
@@ -610,6 +758,9 @@ class Game:
                     shooter = projectile.owner
                     if shooter.alive and self.winner is None:
                         self.enqueue_capture_advance(shooter, (row, col))
+                elif target.kind == "K":
+                    self.alert_king_damage(target)
+                    break
             elif distance:
                 projectile.x += dx / distance * travel
                 projectile.y += dy / distance * travel
@@ -705,10 +856,19 @@ class Game:
             return
         self.elapsed += dt
         self.update_pieces(dt)
-        self.start_next_queued_move()
-        self.start_black_capture_moves()
+        if self.king_alert is not None and self.king_alert["king"].side == "black":
+            self.start_black_capture_moves()
+            self.start_next_queued_move()
+        else:
+            self.start_next_queued_move()
+            self.start_black_capture_moves()
+        self.update_king_response()
+        if self.paused:
+            return
         self.fire_weapons()
         self.update_projectiles(dt)
+        if self.paused or self.winner:
+            return
         self.ai_timer -= dt
         if self.ai_timer <= 0 and not self.winner:
             self.ai_turn()
@@ -744,6 +904,12 @@ class Game:
 
     def enqueue_player_move(self, piece, destination):
         if not piece.alive or piece.is_moving or not in_bounds(*destination):
+            return
+        if self.king_alert is not None and self.king_alert["king"].side == "white":
+            if self.king_alert["phase"] == "choose":
+                self.prepare_white_king_response(piece, destination)
+            else:
+                self.set_message("Conclua a resposta ao ataque ao rei.")
             return
         origin = (piece.row, piece.col)
         has_moved = piece.has_moved
@@ -977,7 +1143,8 @@ class Game:
                                                  self.log_scroll + delta))
                     continue
                 if event.key == pygame.K_SPACE and self.winner is None:
-                    self.paused = not self.paused
+                    if not self.paused or self.resume_from_king_alert():
+                        self.paused = not self.paused
                 if event.key == pygame.K_r:
                     self.__init__()
             if self.log_open and event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP,
@@ -1152,15 +1319,33 @@ class Game:
     def draw_panel(self):
         pygame.draw.rect(self.screen, PANEL,
                          (PANEL_X, 24, WIDTH - PANEL_X - 16, HEIGHT - 48), border_radius=12)
-        state = "PAUSADO  |  TATICO" if self.paused else "EM EXECUCAO"
-        state_color = BLUE if self.paused else GREEN
+        state = ("REI SOB ATAQUE!" if self.king_alert is not None else
+                 "PAUSADO  |  TATICO" if self.paused else "EM EXECUCAO")
+        state_color = RED if self.king_alert is not None else BLUE if self.paused else GREEN
         self.draw_text(state, PANEL_X + 16, 42, state_color, self.font)
         self.draw_text(f"Tempo: {int(self.elapsed // 60):02}:{int(self.elapsed % 60):02}",
                        PANEL_X + 220, 42, WHITE, self.small_font)
         white_count = sum(p.side == "white" for p in self.board.living())
         black_count = sum(p.side == "black" for p in self.board.living())
-        self.draw_text(f"Brancas: {white_count}     Pretas: {black_count}",
-                       PANEL_X + 16, 73, (205, 211, 221), self.small_font)
+        if self.king_alert is not None:
+            alert = self.king_alert
+            side = "branco" if alert["king"].side == "white" else "preto"
+            if alert["phase"] == "choose":
+                king = alert["king"]
+                if self.escape_moves(king):
+                    instruction = "Escolha uma casa livre para o rei"
+                elif self.clearing_moves(king):
+                    instruction = "Mova um aliado para liberar uma casa"
+                else:
+                    instruction = "Sem fuga: ESPACO para continuar"
+            else:
+                instruction = ("Resposta pronta: ESPACO para seguir" if self.paused
+                               else "Executando resposta ao ataque")
+            self.draw_fitted_text(f"Rei {side}: {instruction}", PANEL_X + 16, 73,
+                                  WIDTH - PANEL_X - 32, GOLD, self.small_font)
+        else:
+            self.draw_text(f"Brancas: {white_count}     Pretas: {black_count}",
+                           PANEL_X + 16, 73, (205, 211, 221), self.small_font)
         self.draw_text("CORES DOS TIROS", PANEL_X + 16, 101, GOLD, self.small_font)
         for index, kind in enumerate(KINDS):
             x = PANEL_X + 20 + (index % 3) * 106

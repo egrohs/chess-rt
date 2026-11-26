@@ -6,6 +6,12 @@ O jogador controla as **brancas**; o computador controla as **pretas**. Cada lad
 
 A partida começa **pausada**. Pressione **Espaço** para alternar entre pausa tática e tempo real. Na pausa você pode selecionar peças e preparar ordens; movimentos, projéteis, recargas e decisões da IA não avançam. Não há turnos alternados entre os dois lados: quando o jogo está em execução, brancas e pretas podem agir ao mesmo tempo.
 
+### Rei atingido e fuga
+
+Quando um rei sobrevive a um disparo, o jogo pausa, exibe um alerta e limpa as ordens pendentes do lado atingido. Deslocamentos já iniciados continuam após a retomada. O jogador deve escolher uma casa livre e disponível para o rei branco e pressionar **Espaço**; a IA prepara a fuga do rei preto, priorizando casas com menos linhas de tiro inimigas, e o jogador retoma com **Espaço**. Se o rei já estiver em movimento para uma casa sem linha de tiro inimiga, esse movimento conta como fuga; caso contrário, ele termina antes de se pedir outra resposta.
+
+Se não houver casa disponível, é possível mover uma peça aliada adjacente para fora da vizinhança do rei, abrindo espaço. A partida pausa novamente após esse deslocamento para exigir a fuga. Caso não haja fuga nem peça que possa liberar espaço, ou haja movimentos aliados em andamento, é possível retomar com **Espaço**; se não houver alternativa, a partida continua sob risco. Projéteis já disparados continuam perseguindo seus alvos, inclusive o rei: uma fuga não garante segurança. Não há xeque-mate automático; a derrota ocorre quando o HP do rei chega a zero.
+
 ## Comandos e interface
 
 | Controle | Ação |
@@ -107,4 +113,4 @@ O avanço não interrompe um deslocamento em curso e ocorre com a velocidade nor
 
 ## Adversário e diferenças do xadrez tradicional
 
-A IA avalia movimentos periodicamente durante o tempo de jogo, buscando aproximação e posições de tiro. Não há verificação de xeque ou xeque-mate: a condição de vitória é a destruição do rei por dano. O roque também não verifica se o rei está em xeque ou passa por casas atacadas. Promoção de peão e captura *en passant* não estão implementadas.
+A IA avalia movimentos periodicamente durante o tempo de jogo, buscando aproximação e posições de tiro. A pausa por dano ao rei não é uma verificação de xeque ou xeque-mate tradicional; a condição de vitória é a destruição do rei por dano. O roque também não verifica se o rei está em xeque ou passa por casas atacadas. Promoção de peão e captura *en passant* não estão implementadas.

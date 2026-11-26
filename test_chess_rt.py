@@ -560,6 +560,154 @@ class BoardRulesTests(unittest.TestCase):
 
 
 class CombatTests(GameTestCase):
+    def hit_king(self, king):
+        shooter = self.add("R", "black" if king.side == "white" else "white", 2, 7)
+        projectile = Projectile(shooter, king)
+        projectile.x, projectile.y = king.x, king.y
+        self.game.projectiles.append(projectile)
+        self.game.update_projectiles(.01)
+
+    def test_white_king_hit_pauses_clears_pending_and_requires_escape(self):
+        king = self.add("K", "white", 4, 4)
+        active = self.add("R", "white", 7, 0)
+        pending = self.add("P", "white", 6, 6)
+        self.order(active, (7, 2))
+        self.order(pending, (5, 6))
+        self.hit_king(king)
+        self.assertTrue(self.game.paused)
+        self.assertTrue(active.is_moving)
+        self.assertEqual(self.game.move_queue, [])
+        self.assertFalse(self.game.resume_from_king_alert())
+        self.game.enqueue_player_move(pending, (5, 6))
+        self.assertEqual(self.game.move_queue, [])
+        self.game.enqueue_player_move(king, (3, 4))
+        self.assertEqual(self.game.king_alert["phase"], "ready_escape")
+        self.game.paused = False
+        self.tick(100)
+        self.assertEqual((king.row, king.col), (3, 4))
+        self.assertIsNone(self.game.king_alert)
+
+    def test_black_king_hit_prepares_escape_and_clears_only_black_orders(self):
+        king = self.add("K", "black", 4, 4)
+        pawn = self.add("P", "black", 1, 3)
+        white = self.add("P", "white", 6, 4)
+        self.game.move_queue = [(white, (5, 4), False)]
+        self.game.black_move_queue = [(pawn, (2, 3), False)]
+        self.hit_king(king)
+        self.assertTrue(self.game.paused)
+        self.assertEqual(self.game.king_alert["phase"], "ready_escape")
+        self.assertEqual(len(self.game.black_move_queue), 1)
+        self.assertIs(self.game.black_move_queue[0][0], king)
+        self.assertEqual(len(self.game.move_queue), 1)
+        self.game.paused = False
+        self.tick(45)
+        self.assertIsNone(self.game.king_alert)
+        self.assertNotEqual((king.row, king.col), (4, 4))
+
+    def test_blocked_king_can_move_ally_to_free_square_then_must_escape(self):
+        king = self.add("K", "white", 7, 0)
+        rook = self.add("R", "white", 6, 0)
+        self.add("P", "white", 6, 1)
+        self.add("P", "white", 7, 1)
+        self.hit_king(king)
+        self.assertEqual(self.game.escape_moves(king), [])
+        self.game.enqueue_player_move(rook, (5, 0))
+        self.assertEqual(self.game.king_alert["phase"], "ready_clear")
+        self.game.paused = False
+        self.tick(30)
+        self.assertTrue(self.game.paused)
+        self.assertEqual(self.game.king_alert["phase"], "choose")
+        self.assertIn((6, 0), self.game.escape_moves(king))
+        self.assertFalse(self.game.resume_from_king_alert())
+        self.game.enqueue_player_move(king, (6, 0))
+        self.game.paused = False
+        self.tick(30)
+        self.assertIsNone(self.game.king_alert)
+
+    def test_no_escape_or_ally_clearance_allows_risky_resume(self):
+        king = self.add("K", "white", 7, 0)
+        for square in ((6, 0), (6, 1), (7, 1)):
+            self.add("P", "black", *square)
+        self.hit_king(king)
+        self.assertTrue(self.game.resume_from_king_alert())
+        self.assertIsNone(self.game.king_alert)
+        self.assertIn("risco", self.game.message)
+
+    def test_projectiles_freeze_after_hit_and_resume_pursuit(self):
+        king = self.add("K", "white", 4, 4)
+        shooter = self.add("R", "black", 4, 0)
+        first = Projectile(shooter, king)
+        first.x, first.y = king.x, king.y
+        second = Projectile(shooter, king)
+        self.game.projectiles = [first, second]
+        self.game.update_projectiles(.01)
+        self.assertEqual(king.hp, king.max_hp - shooter.damage)
+        self.assertEqual(self.game.projectiles, [second])
+        position = second.x, second.y
+        self.game.update(.5)
+        self.assertEqual((second.x, second.y), position)
+        self.game.enqueue_player_move(king, (3, 4))
+        self.game.paused = False
+        self.game.update(.1)
+        self.assertNotEqual((second.x, second.y), position)
+
+    def test_existing_safe_king_move_counts_as_escape(self):
+        king = self.add("K", "white", 4, 4)
+        self.assertTrue(self.game.board.move_piece(king, (3, 4)))
+        self.hit_king(king)
+        self.assertEqual(self.game.king_alert["phase"], "ready_escape")
+        self.assertTrue(self.game.resume_from_king_alert())
+        self.game.paused = False
+        self.tick(30)
+        self.assertIsNone(self.game.king_alert)
+        self.assertEqual((king.row, king.col), (3, 4))
+
+    def test_black_king_ai_can_open_a_square_when_surrounded(self):
+        king = self.add("K", "black", 0, 0)
+        rook = self.add("R", "black", 1, 0)
+        self.add("P", "black", 1, 1)
+        self.add("P", "black", 0, 1)
+        self.hit_king(king)
+        self.assertEqual(self.game.king_alert["phase"], "ready_clear")
+        self.assertIs(self.game.king_alert["piece"], rook)
+        self.game.paused = False
+        self.tick(80)
+        self.assertTrue(self.game.paused)
+        self.assertEqual(self.game.king_alert["phase"], "ready_escape")
+        self.game.paused = False
+        self.tick(30)
+        self.assertIsNone(self.game.king_alert)
+        self.assertEqual((king.row, king.col), (1, 0))
+
+    def test_overlapping_king_alerts_preserve_both_responses(self):
+        white = self.add("K", "white", 7, 4)
+        black = self.add("K", "black", 0, 4)
+        self.hit_king(white)
+        self.game.enqueue_player_move(white, (6, 4))
+        self.game.paused = False
+        self.hit_king(black)
+        self.assertIs(self.game.king_alert["king"], black)
+        self.assertEqual(len(self.game.pending_king_alerts), 1)
+        self.game.paused = False
+        self.tick(40)
+        self.assertTrue(self.game.paused)
+        self.assertIs(self.game.king_alert["king"], white)
+        self.game.paused = False
+        self.tick(40)
+        self.assertIsNone(self.game.king_alert)
+
+    def test_space_requires_escape_but_allows_resume_after_preparation(self):
+        king = self.add("K", "white", 4, 4)
+        self.hit_king(king)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+        self.game.handle_events()
+        self.assertTrue(self.game.paused)
+        self.game.enqueue_player_move(king, (3, 4))
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+        self.game.handle_events()
+        self.assertFalse(self.game.paused)
+
     def test_piece_stats(self):
         stats = {"K": (150, 18, 370, 1.15), "Q": (105, 16, 440, .95),
                  "R": (125, 14, 410, 1.05), "B": (90, 12, 460, .9),

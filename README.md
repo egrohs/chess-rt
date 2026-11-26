@@ -13,6 +13,8 @@ python chess_rt.py
 
 O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma peça branca com o botão esquerdo, escolha uma casa e pressione **Espaço** para iniciar o tempo real. Os tiros têm cores distintas por tipo de peça, identificadas na legenda do painel.
 
+Quando um rei sofre dano, o jogo pausa e limpa as ordens pendentes do lado atingido. Prepare a fuga do rei ou libere uma casa, se ele estiver cercado; a IA prepara a resposta das pretas. Pressione **Espaço** para continuar. Os detalhes e exceções estão no manual.
+
 | Controle | Ação |
 |---|---|
 | Espaço | Pausar ou retomar |
@@ -38,3 +40,9 @@ Com `pygame-ce` instalado, execute a suíte automatizada sem abrir uma janela:
 ```powershell
 python -m unittest -v test_chess_rt
 ```
+## TODO
+as peças devem ter valores entre 1 e 9 conforme no chess.
+peças defendidas por outras ganham 1 de armor (por defesa), absorvendo 1 de dano por armor...
+porem se o atacante tiver um valor menor que o alvo, ele causa dano normal ignorando o armor...
+
+como tratar o promoção, enpassant, xeque e o mate??? hoje não trata, e roque tb não avalia xeque.
