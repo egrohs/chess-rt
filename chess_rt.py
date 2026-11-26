@@ -25,6 +25,10 @@ LOG_VISIBLE_ROWS = 24
 LOG_BUTTON_RECT = pygame.Rect(PANEL_X + 204, 512, 120, 27)
 LOG_CLOSE_RECT = pygame.Rect(BOARD_X + BOARD_PIXELS - 121, BOARD_Y + 59, 52, 29)
 LOG_PREVIEW_ROWS = 5
+PROMOTION_KINDS = ("Q", "R", "B", "N")
+PROMOTION_BOXES = tuple(pygame.Rect(BOARD_X + 135 + index * 135,
+                                   BOARD_Y + 350, 120, 110)
+                        for index in range(4))
 SFX_DIR = Path(__file__).resolve().parent / "assets" / "sfx"
 SFX_FILES = {"move": "Move.ogg", "capture": "Capture.ogg",
              "checkmate": "Checkmate.ogg"}
@@ -124,6 +128,7 @@ class Projectile:
         self.x, self.y = owner.x, owner.y
         self.speed = owner.projectile_speed
         self.damage = owner.damage
+        self.owner_kind = owner.kind
         self.trail = []
         self.alive = True
 
@@ -404,6 +409,7 @@ class Game:
         self.winner = None
         self.king_alert = None
         self.pending_king_alerts = []
+        self.promotion_queue = []
         self.elapsed = 0.0
         self.game_log = []
         self.log_open = False
@@ -479,6 +485,30 @@ class Game:
     def set_message(self, message):
         self.message = message
         self.message_timer = 3.5
+
+    def promote_pawn(self, piece, kind):
+        if (not piece.alive or piece.kind != "P" or kind not in PROMOTION_KINDS
+                or piece.row != (0 if piece.side == "white" else 7)):
+            raise ValueError("Promocao invalida.")
+        hp_ratio = piece.hp / piece.max_hp
+        cooldown_ratio = min(1.0, piece.cooldown / piece.fire_rate)
+        piece.kind = kind
+        piece.max_hp, piece.damage, piece.projectile_speed, piece.fire_rate = PIECE_STATS[kind]
+        piece.hp = hp_ratio * piece.max_hp
+        piece.cooldown = cooldown_ratio * piece.fire_rate
+        side = "branco" if piece.side == "white" else "preto"
+        self.log_event(f"Peao {side} "
+                       f"promovido a {KIND_NAMES[kind]} em {self.square_name(piece.row, piece.col)}")
+
+    def choose_promotion(self, kind):
+        if not self.promotion_queue or kind not in PROMOTION_KINDS:
+            return
+        piece = self.promotion_queue.pop(0)
+        self.promote_pawn(piece, kind)
+        if not self.promotion_queue:
+            self.paused = bool(self.king_alert is not None
+                               and self.king_alert["phase"] == "choose")
+        self.set_message(f"Peao promovido a {KIND_NAMES[kind]}.")
 
     def log_event(self, message):
         timestamp = f"{int(self.elapsed // 60):02}:{int(self.elapsed % 60):02}"
@@ -737,6 +767,15 @@ class Game:
                 piece.dest = None
                 piece.is_moving = False
                 piece.automatic_move = False
+                if piece.kind == "P" and piece.row == (0 if piece.side == "white" else 7):
+                    if piece.side == "black":
+                        self.promote_pawn(piece, "Q")
+                    else:
+                        self.promotion_queue.append(piece)
+                        self.paused = True
+                        self.queue_drag = None
+                        self.board_drag = None
+                        self.log_open = False
             piece.landed_this_frame = False
         groups = {id(piece.move_group): piece.move_group for piece in self.board.living()
                   if piece.move_group is not None}
@@ -891,6 +930,8 @@ class Game:
             return
         self.elapsed += dt
         self.update_pieces(dt)
+        if self.promotion_queue:
+            return
         if self.king_alert is not None and self.king_alert["king"].side == "black":
             self.start_black_capture_moves()
             self.start_next_queued_move()
@@ -1190,6 +1231,19 @@ class Game:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 return False
+            if self.promotion_queue:
+                if event.type == pygame.KEYDOWN:
+                    keys = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4)
+                    if event.key in keys:
+                        self.choose_promotion(PROMOTION_KINDS[keys.index(event.key)])
+                    elif event.key == pygame.K_ESCAPE:
+                        return False
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    for kind, rect in zip(PROMOTION_KINDS, PROMOTION_BOXES):
+                        if rect.collidepoint(event.pos):
+                            self.choose_promotion(kind)
+                            break
+                continue
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     if self.log_open:
@@ -1516,7 +1570,7 @@ class Game:
 
     def draw_effects(self):
         for projectile in self.projectiles:
-            color = PROJECTILE_COLORS[projectile.owner.kind]
+            color = PROJECTILE_COLORS[projectile.owner_kind]
             trail_color = tuple(int(channel * 0.65) for channel in color)
             for index, point in enumerate(projectile.trail):
                 radius = max(1, 5 - index)
@@ -1565,6 +1619,25 @@ class Game:
         self.draw_text(f"Eventos {start + 1 if entries else 0}-{end} / {len(self.game_log)}",
                        rect.x + 24, rect.bottom - 35, (180, 193, 210), self.small_font)
 
+    def draw_promotion_menu(self):
+        if not self.promotion_queue:
+            return
+        shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        shade.fill((8, 10, 15, 205))
+        self.screen.blit(shade, (0, 0))
+        panel = pygame.Rect(BOARD_X + 112, BOARD_Y + 275, 576, 230)
+        pygame.draw.rect(self.screen, PANEL, panel, border_radius=12)
+        pygame.draw.rect(self.screen, GOLD, panel, 2, border_radius=12)
+        self.draw_text("PROMOCAO DO PEAO", panel.x + 24, panel.y + 20, GOLD, self.font)
+        self.draw_text("Escolha uma peca: clique ou pressione 1-4",
+                       panel.x + 24, panel.y + 48, WHITE, self.small_font)
+        for index, (kind, rect) in enumerate(zip(PROMOTION_KINDS, PROMOTION_BOXES), 1):
+            pygame.draw.rect(self.screen, (48, 65, 78), rect, border_radius=7)
+            image = self.piece_images[("white", kind, False)]
+            self.screen.blit(image, image.get_rect(center=(rect.centerx, rect.y + 38)))
+            label = self.small_font.render(f"{index}. {KIND_NAMES[kind]}", True, WHITE)
+            self.screen.blit(label, label.get_rect(center=(rect.centerx, rect.bottom - 18)))
+
     def draw(self):
         self.screen.fill(BG)
         self.draw_board()
@@ -1577,6 +1650,7 @@ class Game:
         self.draw_panel()
         if self.log_open:
             self.draw_game_log()
+        self.draw_promotion_menu()
         pygame.display.flip()
 
     def run(self):

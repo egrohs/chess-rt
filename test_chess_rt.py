@@ -12,7 +12,7 @@ from chess_rt import (
     Board, Game, Piece, Projectile, cell_center, PANEL_X, QUEUE_FIRST_Y,
     QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH, KINDS, PROJECTILE_COLORS,
     LIGHT_SQUARE, DARK_SQUARE, LOG_BUTTON_RECT, LOG_CLOSE_RECT, LOG_PREVIEW_ROWS,
-    BOARD_X, BOARD_Y, CELL,
+    BOARD_X, BOARD_Y, CELL, PROMOTION_BOXES, PIECE_STATS,
 )
 
 
@@ -56,6 +56,89 @@ class GameTestCase(unittest.TestCase):
 
 
 class MovementTests(GameTestCase):
+    def test_white_pawn_promotion_choices_preserve_ratios_and_identity(self):
+        for index, kind in enumerate(("Q", "R", "B", "N")):
+            with self.subTest(kind=kind):
+                self.game.board.pieces = []
+                self.game.move_queue = []
+                self.game.active_white_order = None
+                self.game.promotion_queue = []
+                self.game.paused = False
+                pawn = self.add("P", "white", 1, 3)
+                pawn.hp = pawn.max_hp / 2
+                pawn.cooldown = pawn.fire_rate / 2 + 1
+                shot = Projectile(pawn, self.add("R", "black", 3, 5))
+                self.assertTrue(self.game.board.move_piece(pawn, (0, 3)))
+                self.game.update_pieces(1)
+                self.assertTrue(self.game.paused)
+                self.assertEqual(self.game.promotion_queue, [pawn])
+                self.game.draw()
+                pygame.event.clear()
+                pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
+                                                     pos=PROMOTION_BOXES[index].center))
+                self.game.handle_events()
+                self.assertFalse(self.game.paused)
+                self.assertIs(self.game.board.at(0, 3), pawn)
+                self.assertEqual(pawn.kind, kind)
+                self.assertEqual((pawn.max_hp, pawn.damage, pawn.projectile_speed,
+                                  pawn.fire_rate), PIECE_STATS[kind])
+                self.assertAlmostEqual(pawn.hp / pawn.max_hp, .5)
+                self.assertAlmostEqual(pawn.cooldown / pawn.fire_rate, .5)
+                self.assertEqual(shot.owner_kind, "P")
+                self.assertEqual(shot.damage, PIECE_STATS["P"][1])
+                self.assertIn("promovido", self.game.game_log[-1])
+
+    def test_black_pawn_promotes_to_queen_automatically(self):
+        pawn = self.add("P", "black", 6, 3)
+        self.assertTrue(self.game.board.move_piece(pawn, (7, 3)))
+        self.game.update_pieces(1)
+        self.assertEqual(pawn.kind, "Q")
+        self.assertFalse(self.game.paused)
+        self.assertFalse(self.game.promotion_queue)
+        self.assertIn("Peao preto promovido", self.game.game_log[-1])
+
+    def test_promotion_pauses_before_followup_and_rejects_space(self):
+        pawn = self.add("P", "white", 1, 3)
+        self.game.enqueue_player_move(pawn, (0, 3))
+        self.tick(20)
+        self.assertTrue(self.game.paused)
+        self.assertEqual(self.game.promotion_queue, [pawn])
+        position = pawn.x, pawn.y
+        self.tick(20)
+        self.assertEqual((pawn.x, pawn.y), position)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+        self.game.handle_events()
+        self.assertTrue(self.game.paused)
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_4))
+        self.game.handle_events()
+        self.assertEqual(pawn.kind, "N")
+        self.assertFalse(self.game.paused)
+
+    def test_simultaneous_promotions_wait_for_each_choice(self):
+        first = self.add("P", "white", 1, 2)
+        second = self.add("P", "white", 1, 4)
+        self.assertTrue(self.game.board.move_piece(first, (0, 2)))
+        self.assertTrue(self.game.board.move_piece(second, (0, 4)))
+        self.game.update_pieces(1)
+        self.assertEqual(self.game.promotion_queue, [first, second])
+        self.game.choose_promotion("R")
+        self.assertTrue(self.game.paused)
+        self.game.choose_promotion("B")
+        self.assertFalse(self.game.paused)
+        self.assertEqual((first.kind, second.kind), ("R", "B"))
+
+    def test_promotion_does_not_override_king_alert_pause(self):
+        king = self.add("K", "white", 6, 0)
+        pawn = self.add("P", "white", 1, 4)
+        self.game.king_alert = {"king": king, "phase": "choose",
+                                "piece": None, "destination": None}
+        self.assertTrue(self.game.board.move_piece(pawn, (0, 4)))
+        self.game.update_pieces(1)
+        self.game.choose_promotion("Q")
+        self.assertTrue(self.game.paused)
+        self.assertIs(self.game.king_alert["king"], king)
+
     def test_move_sound_only_on_successful_arrival(self):
         rook = self.add("R", "white", 7, 0)
         with patch.object(self.game, "play_sound") as play:

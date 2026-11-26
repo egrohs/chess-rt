@@ -29,6 +29,7 @@ Se não houver casa disponível, é possível mover uma peça aliada adjacente p
 | Botão **VER TUDO [L]** no painel | Abre o histórico completo |
 | R | Reinicia, inclusive após vitória ou derrota |
 | Esc | Sai do jogo |
+| Promoção: clique ou teclas 1–4 | Escolhe rainha, torre, bispo ou cavalo |
 
 As peças são representadas pelas figuras tradicionais de xadrez: ♔/♚ rei, ♕/♛ rainha, ♖/♜ torre, ♗/♝ bispo, ♘/♞ cavalo e ♙/♟ peão. Ao selecionar uma peça, as casas atualmente legais ficam destacadas e linhas vermelhas indicam inimigos em suas linhas de tiro. A barra de cor sob cada peça mostra seu HP; a barra azul mostra a recarga do disparo. O painel indica o estado da partida, o tempo, a quantidade de peças e a ordem dos movimentos.
 
@@ -72,6 +73,12 @@ Para mudar a sequência, arraste uma linha pendente e solte sobre outra linha da
 ### Roque
 
 O rei pode mover-se duas casas em direção à torre original, que se desloca simultaneamente para o outro lado dele. É possível fazer roque curto ou longo se o rei e a torre correspondente ainda não tiverem se movido e as casas entre eles estiverem vazias. No roque, rei e torre não bloqueiam um ao outro.
+
+### Promoção de peão
+
+Quando um peão branco chega ao centro da última fileira, a partida pausa e apresenta um menu para escolher rainha, torre, bispo ou cavalo. A escolha retoma o jogo, salvo se ainda houver uma resposta obrigatória ao ataque ao rei. Se mais de um peão branco chegar ao mesmo tempo, escolha para cada um antes de retomar. A IA promove seus peões automaticamente a rainha.
+
+A peça promovida recebe os atributos de combate do novo tipo, mantendo a proporção de HP e de recarga que tinha como peão. Projéteis já disparados mantêm seu dano e sua cor originais. A promoção é registrada no histórico; ordens pendentes da peça continuam sujeitas à validação de movimento do novo tipo.
 
 ### Colisões
 
@@ -117,4 +124,4 @@ O avanço não interrompe um deslocamento em curso e ocorre com a velocidade nor
 
 ## Adversário e diferenças do xadrez tradicional
 
-A IA avalia movimentos periodicamente durante o tempo de jogo, buscando aproximação e posições de tiro. A pausa por dano ao rei não é uma verificação de xeque ou xeque-mate tradicional; a condição de vitória é a destruição do rei por dano. O roque também não verifica se o rei está em xeque ou passa por casas atacadas. Promoção de peão e captura *en passant* não estão implementadas.
+A IA avalia movimentos periodicamente durante o tempo de jogo, buscando aproximação e posições de tiro. A pausa por dano ao rei não é uma verificação de xeque ou xeque-mate tradicional; a condição de vitória é a destruição do rei por dano. O roque também não verifica se o rei está em xeque ou passa por casas atacadas. A captura *en passant* não está implementada.

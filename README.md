@@ -15,9 +15,12 @@ O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma pe
 
 Quando um rei sofre dano, o jogo pausa e limpa as ordens pendentes do lado atingido. Prepare a fuga do rei ou libere uma casa, se ele estiver cercado; a IA prepara a resposta das pretas. Pressione **Espaço** para continuar. Os detalhes e exceções estão no manual.
 
+Quando um peão branco chega à última fileira, escolha sua promoção no menu; a partida retoma após a escolha. A IA promove seus peões a rainha.
+
 | Controle | Ação |
 |---|---|
 | Espaço | Pausar ou retomar |
+| Promoção: clique ou 1–4 | Escolher rainha, torre, bispo ou cavalo |
 | L | Abrir ou fechar o histórico da partida |
 | VER TUDO [L] no painel | Abrir o histórico completo |
 | Clique esquerdo | Selecionar peça ou indicar destino |
