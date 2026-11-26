@@ -15,7 +15,7 @@ O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma pe
 
 Quando um rei sofre dano, o jogo pausa e limpa as ordens pendentes do lado atingido. Prepare a fuga do rei ou libere uma casa, se ele estiver cercado; a IA prepara a resposta das pretas. Pressione **Espaço** para continuar. Os detalhes e exceções estão no manual.
 
-Peças aliadas paradas em posição de ataque concedem armadura; ataques de peças de valor menor ignoram essa proteção. Selecione uma peça para ver sua armadura e seus defensores em azul.
+Peças aliadas paradas em posição de ataque concedem armadura. Todas as peças têm os mesmos atributos e valor; seus movimentos e linhas de ataque continuam diferentes. Selecione uma peça para ver sua armadura e seus defensores em azul.
 
 Quando um peão branco chega à última fileira, escolha sua promoção no menu; a partida retoma após a escolha. A IA promove seus peões a rainha.
 

@@ -111,25 +111,15 @@ Nas linhas de torre, bispo e rainha, a primeira peça encontrada bloqueia a linh
 
 Uma peça parada defende cada aliada situada em uma de suas casas de ataque, seguindo as mesmas regras de linha de visão e bloqueio dos tiros. Peões defendem somente nas diagonais frontais; cavalos ignoram obstáculos. Peças em movimento não defendem, assim como não atiram; um cavalo durante o salto não pode ser defendido nem bloquear linhas. As casas são determinadas pelas posições físicas atuais, e a defesa é recalculada no instante do impacto.
 
-Cada defensor concede **1 ponto de armadura**, que reduz em 1 o dano de **cada** projétil recebido, até um mínimo de zero. A armadura não é consumida. Entretanto, quando o valor do atacante é menor que o do alvo, o projétil ignora toda a armadura. O valor do atacante é fixado no disparo, mesmo se ele for promovido ou destruído antes do impacto; o valor do alvo é o de seu tipo no momento do impacto.
+Cada defensor concede **1 ponto de armadura**, que reduz em 1 o dano de **cada** projétil recebido, até um mínimo de zero. A armadura não é consumida. A regra de ignorar armadura quando o atacante tem valor menor permanece, mas não ocorre no balanceamento atual: todas as peças têm valor **1**.
 
-| Peça | Valor |
-|---|---:|
-| Peão | 1 |
-| Cavalo ou bispo | 3 |
-| Torre | 5 |
-| Rainha ou rei | 9 |
+Ao selecionar uma peça, o painel mostra seu valor e sua armadura, e linhas azuis mostram seus defensores. Por exemplo, um projétil de dano 13 contra uma peça com 3 defensores causa 10 de dano. Um impacto que cause zero de dano não ativa a pausa de rei atingido.
 
-Ao selecionar uma peça, o painel mostra seu valor e sua armadura, e linhas azuis mostram seus defensores. Por exemplo, uma torre causando 14 de dano contra uma peça de valor 5 ou menor com 3 defensores causa 11; contra uma rainha ou rei, causa 14, pois seu valor é menor. Um impacto que cause zero de dano não ativa a pausa de rei atingido.
+Todas as peças têm os mesmos atributos de combate e velocidade, mas mantêm seus padrões próprios de movimento e ataque:
 
-| Peça | HP | Dano por projétil | Velocidade do projétil (pixels/s) | Recarga (s) |
-|---|---:|---:|---:|---:|
-| Rei | 150 | 18 | 370 | 1,15 |
-| Rainha | 105 | 16 | 440 | 0,95 |
-| Torre | 125 | 14 | 410 | 1,05 |
-| Bispo | 90 | 12 | 460 | 0,90 |
-| Cavalo | 100 | 13 | 490 | 0,85 |
-| Peão | 65 | 9 | 400 | 1,25 |
+| HP | Dano por projétil | Velocidade do projétil | Recarga | Velocidade de movimento | Valor |
+|---:|---:|---:|---:|---:|---:|
+| 100 | 13 | 400 pixels/s | 1 s | 120 pixels/s | 1 |
 
 ### Avanço após o último golpe
 

@@ -12,7 +12,7 @@ from chess_rt import (
     Board, Game, Piece, Projectile, cell_center, PANEL_X, QUEUE_FIRST_Y,
     QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH, KINDS, PROJECTILE_COLORS,
     LIGHT_SQUARE, DARK_SQUARE, LOG_BUTTON_RECT, LOG_CLOSE_RECT, LOG_PREVIEW_ROWS,
-    BOARD_X, BOARD_Y, CELL, PROMOTION_BOXES, PIECE_STATS,
+    BOARD_X, BOARD_Y, CELL, PROMOTION_BOXES, PIECE_STATS, PIECE_VALUES,
 )
 
 
@@ -732,10 +732,9 @@ class CombatTests(GameTestCase):
                 self.assertNotIn(pawn, self.game.board.defenders(target))
                 self.assertNotIn(wrong, self.game.board.defenders(target))
 
-    def test_armor_impact_and_lower_value_bypass(self):
-        for attacker, target_kind, expected_damage in (
-                ("R", "R", 12), ("R", "Q", 14),
-                ("N", "B", 11), ("P", "K", 9)):
+    def test_armor_applies_equally_to_all_piece_types(self):
+        for attacker, target_kind in (
+                ("R", "R"), ("R", "Q"), ("N", "B"), ("P", "K")):
             with self.subTest(attacker=attacker, target=target_kind):
                 self.game.board.pieces = []
                 self.game.projectiles = []
@@ -750,7 +749,7 @@ class CombatTests(GameTestCase):
                 shot.x, shot.y = target.x, target.y
                 self.game.projectiles = [shot]
                 self.game.update_projectiles(.01)
-                self.assertEqual(target.hp, target.max_hp - expected_damage)
+                self.assertEqual(target.hp, target.max_hp - 11)
 
     def test_defenses_are_evaluated_at_impact_and_projectile_keeps_firing_value(self):
         shooter = self.add("P", "black", 6, 0)
@@ -762,7 +761,7 @@ class CombatTests(GameTestCase):
         shot.x, shot.y = target.x, target.y
         self.game.projectiles = [shot]
         self.game.update_projectiles(.01)
-        self.assertEqual(target.hp, target.max_hp - PIECE_STATS["P"][1])
+        self.assertEqual(target.hp, target.max_hp - (PIECE_STATS["P"][1] - 1))
         shot = Projectile(shooter, target)
         defender.alive = False
         shot.x, shot.y = target.x, target.y
@@ -770,6 +769,17 @@ class CombatTests(GameTestCase):
         before = target.hp
         self.game.update_projectiles(.01)
         self.assertEqual(target.hp, before - shooter.damage)
+
+    def test_lower_value_bypass_is_preserved_if_values_differ(self):
+        shooter = self.add("P", "black", 0, 0)
+        target = self.add("R", "white", 4, 4)
+        self.add("R", "white", 4, 2)
+        shot = Projectile(shooter, target)
+        shot.x, shot.y = target.x, target.y
+        self.game.projectiles = [shot]
+        with patch.dict(PIECE_VALUES, {"P": 1, "R": 5}):
+            self.game.update_projectiles(.01)
+        self.assertEqual(target.hp, target.max_hp - shooter.damage)
 
     def test_zero_damage_does_not_trigger_king_alert(self):
         king = self.add("K", "white", 4, 4)
@@ -802,7 +812,7 @@ class CombatTests(GameTestCase):
         with patch.object(self.game, "draw_fitted_text",
                           side_effect=lambda text, *args: texts.append(text)):
             self.game.draw_panel()
-        self.assertTrue(any("ARM 1" in text and "Valor 5" in text for text in texts))
+        self.assertTrue(any("ARM 1" in text and "Valor 1" in text for text in texts))
         with patch("pygame.draw.line") as lines:
             self.game.draw_board()
         self.assertTrue(any(call.args[1] == (76, 169, 255)
@@ -1008,13 +1018,12 @@ class CombatTests(GameTestCase):
         self.assertFalse(self.game.paused)
 
     def test_piece_stats(self):
-        stats = {"K": (150, 18, 370, 1.15), "Q": (105, 16, 440, .95),
-                 "R": (125, 14, 410, 1.05), "B": (90, 12, 460, .9),
-                 "N": (100, 13, 490, .85), "P": (65, 9, 400, 1.25)}
-        for kind, expected in stats.items():
+        for kind in KINDS:
             piece = Piece(kind, "white", 0, 0)
             self.assertEqual((piece.max_hp, piece.damage, piece.projectile_speed,
-                              piece.fire_rate), expected)
+                              piece.fire_rate), (100, 13, 400, 1.0))
+            self.assertEqual(piece.speed, 120)
+            self.assertEqual(PIECE_VALUES[kind], 1)
 
     def test_fires_at_every_valid_target_for_each_piece(self):
         offsets = {
