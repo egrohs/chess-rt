@@ -23,8 +23,8 @@ LOG_VISIBLE_ROWS = 24
 
 BG = (20, 23, 31)
 PANEL = (29, 34, 45)
-LIGHT_SQUARE = (220, 211, 190)
-DARK_SQUARE = (93, 112, 115)
+LIGHT_SQUARE = (240, 217, 181)
+DARK_SQUARE = (181, 136, 99)
 WHITE = (244, 241, 230)
 BLACK = (39, 43, 53)
 GOLD = (246, 198, 83)
@@ -363,8 +363,7 @@ class Game:
         self.message_timer = 5.0
 
     def create_piece_images(self):
-        symbols = "".join(CHESS_SYMBOLS[side][kind] for side in ("white", "black")
-                          for kind in KINDS)
+        symbols = "".join(CHESS_SYMBOLS["black"][kind] for kind in KINDS)
         font = None
         for name in ("segoeuisymbol", "dejavusans", "freeserif", "symbola",
                      "notosanssymbols2"):
@@ -379,19 +378,29 @@ class Game:
                                "Instale Segoe UI Symbol, DejaVu Sans ou Symbola.")
         images = {}
         for side in ("white", "black"):
-            color = (54, 60, 70) if side == "white" else (234, 237, 243)
+            color = (234, 237, 243) if side == "white" else (42, 48, 62)
+            outline = (42, 48, 62) if side == "white" else (234, 237, 243)
             for kind in KINDS:
                 for flashing in (False, True):
-                    rendered = font.render(CHESS_SYMBOLS[side][kind], True,
-                                           GOLD if flashing else color)
+                    glyph_color = GOLD if flashing else color
+                    rendered = font.render(CHESS_SYMBOLS["black"][kind], True, glyph_color)
                     bounds = rendered.get_bounding_rect()
                     if not bounds.width or not bounds.height:
                         raise RuntimeError(f"Simbolo de xadrez indisponivel: {side} {kind}")
                     image = rendered.subsurface(bounds).copy()
-                    scale = min(54 / bounds.width, 56 / bounds.height)
-                    images[(side, kind, flashing)] = pygame.transform.smoothscale(
+                    scale = min(52 / bounds.width, 54 / bounds.height)
+                    glyph = pygame.transform.smoothscale(
                         image, (max(1, round(bounds.width * scale)),
                                 max(1, round(bounds.height * scale))))
+                    mask = pygame.mask.from_surface(glyph)
+                    silhouette = mask.to_surface(setcolor=outline, unsetcolor=(0, 0, 0, 0))
+                    image = pygame.Surface((glyph.get_width() + 2, glyph.get_height() + 2),
+                                           pygame.SRCALPHA)
+                    for dx, dy in ((0, 0), (1, 0), (2, 0), (0, 1),
+                                   (2, 1), (0, 2), (1, 2), (2, 2)):
+                        image.blit(silhouette, (dx, dy))
+                    image.blit(glyph, (1, 1))
+                    images[(side, kind, flashing)] = image
         return images
 
     def set_message(self, message):
@@ -960,13 +969,6 @@ class Game:
 
     def draw_piece(self, piece):
         x, y = round(piece.x), round(piece.y)
-        fill = (246, 244, 233) if piece.side == "white" else (42, 48, 62)
-        outline = (68, 74, 84) if piece.side == "white" else (211, 216, 226)
-        if piece.flash > 0:
-            fill = GOLD
-        pygame.draw.circle(self.screen, (26, 29, 37), (x + 2, y + 4), 31)
-        pygame.draw.circle(self.screen, fill, (x, y), 29)
-        pygame.draw.circle(self.screen, outline, (x, y), 29, 2)
         image = self.piece_images[(piece.side, piece.kind, piece.flash > 0)]
         self.screen.blit(image, image.get_rect(center=(x, y - 2)))
         hp_width = 48

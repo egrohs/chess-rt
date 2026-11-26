@@ -10,6 +10,7 @@ import pygame
 from chess_rt import (
     Board, Game, Piece, Projectile, cell_center, PANEL_X, QUEUE_FIRST_Y,
     QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH, KINDS, PROJECTILE_COLORS,
+    LIGHT_SQUARE, DARK_SQUARE,
 )
 
 
@@ -922,6 +923,48 @@ class InterfaceAndTimeTests(GameTestCase):
             silhouettes = {pygame.image.tobytes(images[(side, kind, False)], "RGBA")
                            for kind in ("K", "Q", "R", "B", "N", "P")}
             self.assertEqual(len(silhouettes), 6)
+
+    def test_pieces_draw_without_circular_backdrop_and_keep_collision_radius(self):
+        background = (120, 140, 160)
+        for side in ("white", "black"):
+            for kind in KINDS:
+                with self.subTest(side=side, kind=kind):
+                    piece = Piece(kind, side, 4, 4)
+                    self.game.screen.fill(background)
+                    with patch("pygame.draw.circle") as draw_circle:
+                        self.game.draw_piece(piece)
+                    draw_circle.assert_not_called()
+                    x, y = round(piece.x), round(piece.y)
+                    self.assertEqual(self.game.screen.get_at((x + 30, y))[:3], background)
+                    self.assertEqual(piece.radius, 24.0)
+
+    def test_board_uses_lichess_brown_colors(self):
+        self.game.draw_board()
+        self.assertEqual(LIGHT_SQUARE, (240, 217, 181))
+        self.assertEqual(DARK_SQUARE, (181, 136, 99))
+        for row, col, color in ((0, 0, LIGHT_SQUARE), (0, 1, DARK_SQUARE)):
+            self.assertEqual(self.game.screen.get_at(cell_center(row, col))[:3], color)
+
+    def test_white_and_black_pieces_share_geometry_and_swap_colors(self):
+        light, dark = (234, 237, 243), (42, 48, 62)
+        for kind in KINDS:
+            for flashing in (False, True):
+                with self.subTest(kind=kind, flashing=flashing):
+                    white = self.game.piece_images[("white", kind, flashing)]
+                    black = self.game.piece_images[("black", kind, flashing)]
+                    self.assertEqual(white.get_size(), black.get_size())
+                    self.assertEqual(pygame.image.tobytes(white, "RGBA")[3::4],
+                                     pygame.image.tobytes(black, "RGBA")[3::4])
+                    if not flashing:
+                        for x in range(white.get_width()):
+                            for y in range(white.get_height()):
+                                white_pixel = white.get_at((x, y))
+                                if white_pixel.a == 255:
+                                    black_pixel = black.get_at((x, y))
+                                    for channel in range(3):
+                                        self.assertAlmostEqual(
+                                            white_pixel[channel] + black_pixel[channel],
+                                            light[channel] + dark[channel], delta=10)
 
 
 if __name__ == "__main__":
