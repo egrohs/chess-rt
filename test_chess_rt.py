@@ -1024,26 +1024,47 @@ class CombatTests(GameTestCase):
             projectile.x, projectile.y = target.x, target.y
             self.game.projectiles = [projectile]
             self.game.update_projectiles(.01)
-            play.assert_not_called()
+            play.assert_called_once_with("hit")
+            play.reset_mock()
             target.hp = 1
             projectile = Projectile(shooter, target)
             projectile.x, projectile.y = target.x, target.y
             self.game.projectiles = [projectile]
             self.game.update_projectiles(.01)
-            play.assert_called_once_with("capture")
+            self.assertEqual([call.args for call in play.call_args_list],
+                             [("hit",), ("capture",)])
+            play.reset_mock()
             king = self.add("K", "black", 3, 3)
             king.hp = 1
             projectile = Projectile(shooter, king)
             projectile.x, projectile.y = king.x, king.y
             self.game.projectiles = [projectile]
             self.game.update_projectiles(.01)
-            self.assertEqual(play.call_args_list[-1].args, ("checkmate",))
+            self.assertEqual([call.args for call in play.call_args_list],
+                             [("hit",), ("checkmate",)])
             self.assertEqual(play.call_count, 2)
+
+    def test_hit_sound_on_armored_impact_but_not_for_projectile_in_flight(self):
+        shooter = self.add("R", "black", 0, 0)
+        target = self.add("R", "white", 4, 4)
+        self.add("R", "white", 4, 2)
+        projectile = Projectile(shooter, target)
+        self.game.projectiles = [projectile]
+        with patch.object(self.game, "play_sound") as play:
+            self.game.update_projectiles(.01)
+            play.assert_not_called()
+            projectile.x, projectile.y = target.x, target.y
+            self.game.update_projectiles(.01)
+            play.assert_called_once_with("hit")
+        self.assertEqual(target.hp, target.max_hp)
+
+    def test_arrow_sound_loads(self):
+        self.assertIn("hit", self.game.sounds)
 
     def test_audio_loading_failure_is_reported_and_checkmate_falls_back(self):
         capture = Mock()
         def load(path):
-            if path.endswith("Capture.ogg"):
+            if path.endswith("capture.mp3"):
                 return capture
             raise pygame.error("invalid sound")
 
@@ -1052,8 +1073,9 @@ class CombatTests(GameTestCase):
                 with warnings.catch_warnings(record=True) as caught:
                     warnings.simplefilter("always")
                     sounds = self.game.load_sounds()
-        self.assertEqual(len(caught), 2)
-        self.assertIn("Checkmate.ogg", str(caught[1].message))
+        self.assertEqual(len(caught), 3)
+        self.assertTrue(any("Checkmate.mp3" in str(w.message) for w in caught))
+        self.assertTrue(any("arrow.mp3" in str(w.message) for w in caught))
         self.game.sounds = sounds
         self.game.play_sound("checkmate")
         capture.play.assert_called_once_with()

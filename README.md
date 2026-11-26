@@ -41,7 +41,7 @@ O painel mostra os eventos recentes; o histórico completo fica disponível dura
 
 Ordens que não conseguem avançar aparecem como **AGUARDA**, com o tempo de bloqueio em segundos de jogo. Elas continuam na fila até poderem avançar ou serem canceladas.
 
-Os arquivos `Move.ogg`, `Capture.ogg` e `Checkmate.ogg` são usados respectivamente ao concluir um deslocamento, abater uma peça e terminar a partida. Se algum arquivo ou dispositivo de áudio estiver indisponível, o jogo continua e exibe um aviso no console; se o som de fim de partida não puder ser carregado, usa o de captura. O `Checkmate.ogg` fornecido atualmente não é um áudio válido e precisa ser substituído para reproduzir um efeito próprio.
+Os arquivos `move.mp3`, `arrow.mp3`, `capture.mp3` e `Checkmate.mp3` são usados respectivamente ao concluir um deslocamento, atingir uma peça, abater uma peça e terminar a partida. Impactos bloqueados pela armadura também reproduzem o som. Se algum arquivo ou dispositivo de áudio estiver indisponível, o jogo continua e exibe um aviso no console; se o som de fim de partida não puder ser carregado, usa o de captura.
 
 ## Testes
 

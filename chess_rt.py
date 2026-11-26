@@ -30,7 +30,7 @@ PROMOTION_BOXES = tuple(pygame.Rect(BOARD_X + 135 + index * 135,
                                    BOARD_Y + 350, 120, 110)
                         for index in range(4))
 SFX_DIR = Path(__file__).resolve().parent / "assets" / "sfx"
-SFX_FILES = {"move": "Move.ogg", "capture": "Capture.ogg",
+SFX_FILES = {"move": "move.mp3", "capture": "capture.mp3", "hit": "arrow.mp3",
              "checkmate": "Checkmate.mp3"}
 
 BG = (20, 23, 31)
@@ -879,6 +879,7 @@ class Game:
                     projectile.y += dy / distance * step
                 continue
             if distance <= max(travel, target.radius + 3):
+                self.play_sound("hit")
                 armor = self.board.armor(target)
                 damage = projectile.damage
                 if PIECE_VALUES[projectile.owner_kind] >= PIECE_VALUES[target.kind]:

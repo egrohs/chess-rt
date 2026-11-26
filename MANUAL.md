@@ -38,7 +38,7 @@ As peças são representadas pelas figuras tradicionais de xadrez: ♔/♚ rei, 
 
 Os eventos mais recentes aparecem no painel lateral. Pressione **L** ou clique em **VER TUDO [L]** para consultar o histórico completo. Ele registra cada deslocamento concluído e cada abate, com o tempo de jogo, os lados e as casas; um movimento longo aparece em etapas, e o roque registra rei e torre. Use as setas, Page Up/Down ou a roda do mouse para navegar e **L**, **Esc** ou **[X]** para fechar. Abrir o histórico não pausa o jogo; Espaço continua disponível. O histórico é limpo ao reiniciar e não é salvo em arquivo.
 
-Efeitos sonoros acompanham deslocamentos concluídos, abates e o fim da partida. Se um arquivo ou o dispositivo de áudio estiver indisponível, o jogo continua e informa o problema no console; o fim de partida usa o som de captura caso seu próprio arquivo não esteja disponível.
+Efeitos sonoros acompanham deslocamentos concluídos, impactos de projéteis (inclusive quando a armadura anula o dano), abates e o fim da partida. Em um impacto fatal, o som de impacto acompanha o de abate ou de fim da partida. Se um arquivo ou o dispositivo de áudio estiver indisponível, o jogo continua e informa o problema no console; o fim de partida usa o som de captura caso seu próprio arquivo não esteja disponível.
 
 ## Movimento e fila
 
