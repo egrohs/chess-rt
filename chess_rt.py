@@ -400,8 +400,8 @@ class Game:
             targets = self.board.shot_targets(piece)
             if not targets:
                 continue
-            target = min(targets, key=lambda enemy: (enemy.x - piece.x) ** 2 + (enemy.y - piece.y) ** 2)
-            self.projectiles.append(Projectile(piece, target))
+            for target in targets:
+                self.projectiles.append(Projectile(piece, target))
             piece.cooldown = piece.fire_rate
 
     def update_projectiles(self, dt):
@@ -523,12 +523,20 @@ class Game:
             self.selected = None
             return
         clicked = self.board.at(row, col)
-        if self.selected is not None and (row, col) in self.board.legal_moves(self.selected):
+        if self.selected is not None:
             piece = self.selected
             destination = (row, col)
-            if any(p.side == "white" and p.is_moving for p in self.board.living()):
+            legal_now = destination in self.board.legal_moves(piece)
+            moving = any(p.side == "white" and p.is_moving for p in self.board.living())
+
+            if clicked is not None and clicked.side == "white" and not legal_now:
+                self.selected = clicked
+                self.set_message(f"{KIND_NAMES[clicked.kind]} selecionado.")
+                return
+            if moving or self.move_queue or not legal_now:
                 self.move_queue.append((piece, destination))
-                self.set_message(f"Ordem adicionada a fila ({len(self.move_queue)}).")
+                status = "Ordem aguardando ficar legal" if not legal_now else "Ordem adicionada a fila"
+                self.set_message(f"{status} ({len(self.move_queue)}).")
                 self.selected = None
                 return
             if self.board.move_piece(piece, destination):
@@ -547,11 +555,19 @@ class Game:
         if any(piece.side == "white" and piece.is_moving for piece in self.board.living()):
             return
         while self.move_queue:
-            piece, destination = self.move_queue.pop(0)
-            if piece.alive and not piece.is_moving and self.board.move_piece(piece, destination):
+            piece, destination = self.move_queue[0]
+            if not piece.alive:
+                self.move_queue.pop(0)
+                self.set_message("Ordem descartada: peca foi destruida.")
+                continue
+            if piece.is_moving:
+                return
+            if destination not in self.board.legal_moves(piece):
+                return
+            self.move_queue.pop(0)
+            if self.board.move_piece(piece, destination):
                 self.set_message(f"Executando ordem: {KIND_NAMES[piece.kind]}.")
                 return
-            self.set_message("Ordem descartada: movimento nao e mais valido.")
 
     def handle_events(self):
         for event in pygame.event.get():
