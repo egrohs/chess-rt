@@ -485,6 +485,65 @@ class CombatTests(GameTestCase):
         self.assertEqual((blocker.row, blocker.col), (3, 2))
         self.assertNotIn(target, self.game.board.shot_targets(shooter))
 
+    def test_jumping_knight_cannot_be_targeted_or_block_shots_between_endpoints(self):
+        for side in ("white", "black"):
+            with self.subTest(side=side):
+                self.game.board.pieces = []
+                shooter = self.add("R", "white", 4, 0)
+                knight = self.add("N", side, 4, 2)
+                target = self.add("P", "black", 4, 5)
+                self.assertTrue(self.game.board.move_piece(knight, (2, 3)))
+                self.assertFalse(knight.is_airborne_knight())
+                self.assertEqual(self.game.board.shot_targets(shooter),
+                                 [knight] if side == "black" else [])
+                self.game.update_pieces(.1)
+                self.assertTrue(knight.is_airborne_knight())
+                self.assertEqual(self.game.board.shot_targets(shooter), [target])
+                self.game.update_pieces(3)
+                self.assertFalse(knight.is_airborne_knight())
+                self.assertEqual((knight.row, knight.col), (2, 3))
+
+    def test_projectile_waits_for_knight_to_land_before_dealing_damage(self):
+        for victim_side in ("white", "black"):
+            with self.subTest(victim_side=victim_side):
+                self.game.board.pieces = []
+                self.game.projectiles = []
+                shooter_side = "black" if victim_side == "white" else "white"
+                shooter = self.add("R", shooter_side, 4, 0)
+                knight = self.add("N", victim_side, 4, 2)
+                projectile = Projectile(shooter, knight)
+                self.game.projectiles = [projectile]
+                self.assertTrue(self.game.board.move_piece(knight, (2, 3)))
+                self.game.update_pieces(.1)
+                self.game.update_projectiles(3)
+                self.assertEqual(knight.hp, knight.max_hp)
+                self.assertEqual(self.game.projectiles, [projectile])
+                self.assertAlmostEqual(projectile.x, knight.x)
+                self.assertAlmostEqual(projectile.y, knight.y)
+                self.game.update_pieces(3)
+                self.game.update_projectiles(1)
+                self.assertEqual(knight.hp, knight.max_hp - shooter.damage)
+                self.assertFalse(self.game.projectiles)
+
+    def test_knight_can_be_hit_at_jump_endpoints(self):
+        for endpoint in ("start", "end"):
+            with self.subTest(endpoint=endpoint):
+                self.game.board.pieces = []
+                shooter = self.add("R", "white", 4, 0)
+                knight = self.add("N", "black", 4, 2)
+                self.assertTrue(self.game.board.move_piece(knight, (2, 3)))
+                if endpoint == "end":
+                    knight.x, knight.y = cell_center(*knight.dest)
+                projectile = Projectile(shooter, knight)
+                projectile.x, projectile.y = knight.x, knight.y
+                self.game.projectiles = [projectile]
+                self.assertIn(knight, self.game.board.shot_targets(shooter)
+                              if endpoint == "start" else self.game.board.shot_targets(
+                                  self.add("R", "white", 2, 0)))
+                self.game.update_projectiles(.01)
+                self.assertEqual(knight.hp, knight.max_hp - shooter.damage)
+                self.assertFalse(self.game.projectiles)
+
     def test_moving_does_not_fire_but_cooldown_and_projectile_continue(self):
         shooter = self.add("R", "white", 7, 0)
         target = self.add("P", "black", 7, 3)

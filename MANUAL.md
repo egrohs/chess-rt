@@ -67,6 +67,8 @@ Quando os centros de duas peças, aliadas ou adversárias, disputam a mesma casa
 
 Peças **paradas** atiram automaticamente quando sua recarga termina e há inimigos em posições de ataque. A casa atual de cada peça é determinada pela posição física de seu centro, inclusive durante o movimento. Quando um alvo sai de uma casa válida ou sua linha de visão é bloqueada, deixa de receber novos disparos; se voltar a uma posição válida, poderá ser atacado novamente. Uma peça em movimento não dispara; projéteis já lançados continuam em direção ao alvo mesmo que ele deixe a posição válida. A recarga continua avançando durante o movimento.
 
+O cavalo só pode ser atingido ou bloquear linhas de tiro no início e no fim do salto. Durante o trajeto, ele não é alvo e não bloqueia tiros; projéteis já lançados continuam perseguindo-o, mas só causam dano quando ele chegar a uma das extremidades do salto.
+
 Cada salva atinge todos os alvos disponíveis nas direções permitidas:
 
 Os projéteis e seus rastros têm cores conforme o tipo da peça que disparou, iguais para brancas e pretas. A legenda também aparece no painel de combate.

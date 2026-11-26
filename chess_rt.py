@@ -102,6 +102,12 @@ class Piece:
         self.move_group = None
         self.automatic_move = False
 
+    def is_airborne_knight(self):
+        if self.kind != "N" or not self.is_moving or self.dest is None:
+            return False
+        position = (self.x, self.y)
+        return position != cell_center(self.row, self.col) and position != cell_center(*self.dest)
+
 
 class Projectile:
     def __init__(self, owner, target):
@@ -296,7 +302,7 @@ class Board:
         col = int((shooter.x - BOARD_X) // CELL)
         occupied = {}
         for piece in self.living():
-            if piece is shooter:
+            if piece is shooter or piece.is_airborne_knight():
                 continue
             square = (int((piece.y - BOARD_Y) // CELL),
                       int((piece.x - BOARD_X) // CELL))
@@ -524,6 +530,14 @@ class Game:
             dx, dy = target.x - projectile.x, target.y - projectile.y
             distance = math.hypot(dx, dy)
             travel = projectile.speed * dt
+            # A projectile already in flight keeps pursuing a jumping knight,
+            # but cannot deal damage until it reaches an endpoint of the jump.
+            if target.is_airborne_knight():
+                if distance:
+                    step = min(travel, distance)
+                    projectile.x += dx / distance * step
+                    projectile.y += dy / distance * step
+                continue
             if distance <= max(travel, target.radius + 3):
                 target.hp -= projectile.damage
                 target.flash = 0.16
