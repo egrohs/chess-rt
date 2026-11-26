@@ -31,7 +31,7 @@ PROMOTION_BOXES = tuple(pygame.Rect(BOARD_X + 135 + index * 135,
                         for index in range(4))
 SFX_DIR = Path(__file__).resolve().parent / "assets" / "sfx"
 SFX_FILES = {"move": "Move.ogg", "capture": "Capture.ogg",
-             "checkmate": "Checkmate.ogg"}
+             "checkmate": "Checkmate.mp3"}
 
 BG = (20, 23, 31)
 PANEL = (29, 34, 45)
@@ -66,7 +66,7 @@ CHESS_SYMBOLS = {
     "black": {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"},
 }
 PIECE_STATS = {kind: (100, 13, 400, 1.0) for kind in KINDS}
-PIECE_VALUES = {kind: 1 for kind in KINDS}
+PIECE_VALUES = {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 9}
 ARMOR_PER_DEFENDER = 13
 DIRECTIONS = {
     "R": ((1, 0), (-1, 0), (0, 1), (0, -1)),

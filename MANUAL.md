@@ -116,15 +116,17 @@ Nas linhas de torre, bispo e rainha, a primeira peça encontrada bloqueia a linh
 
 Uma peça parada defende cada aliada situada em uma de suas casas de ataque, seguindo as mesmas regras de linha de visão e bloqueio dos tiros. **O rei é a única peça que não pode ser defendida e nunca recebe armadura**, mas pode defender suas aliadas enquanto estiver parado. Peões defendem somente nas diagonais frontais; cavalos ignoram obstáculos. Peças em movimento não defendem, assim como não atiram; um cavalo durante o salto não pode ser defendido nem bloquear linhas. As casas são determinadas pelas posições físicas atuais, e a defesa é recalculada no instante do impacto.
 
-Cada defensor concede **13 pontos de armadura**, que reduzem o dano de **cada** projétil recebido, até um mínimo de zero. A armadura não é consumida. A regra de ignorar armadura quando o atacante tem valor menor permanece, mas não ocorre no balanceamento atual: todas as peças têm valor **1**.
+Cada defensor concede **13 pontos de armadura**, que reduzem o dano de **cada** projétil recebido, até um mínimo de zero. A armadura não é consumida. Quando o atacante tem valor menor que o alvo, seu projétil ignora toda a armadura e causa dano normal; por exemplo, um bispo causa dano a uma rainha defendida.
 
-Ao selecionar uma peça, o painel mostra seu valor e sua armadura, e linhas azuis mostram seus defensores. Um único defensor anula o dano de cada projétil de 13 pontos; defensores adicionais concedem mais 13 pontos cada. Um impacto que cause zero de dano não ativa a pausa de rei atingido.
+Ao selecionar uma peça, o painel mostra seu valor e sua armadura, e linhas azuis mostram seus defensores. Um único defensor anula o dano de cada projétil de 13 pontos cujo atacante tenha valor igual ou maior; defensores adicionais concedem mais 13 pontos cada. Um impacto que cause zero de dano não ativa a pausa de rei atingido.
 
 Todas as peças têm os mesmos atributos de combate e velocidade, mas mantêm seus padrões próprios de movimento e ataque:
 
-| HP | Dano por projétil | Velocidade do projétil | Recarga | Velocidade de movimento | Valor |
-|---:|---:|---:|---:|---:|---:|
-| 100 | 13 | 400 pixels/s | 1 s | 120 pixels/s | 1 |
+| HP | Dano por projétil | Velocidade do projétil | Recarga | Velocidade de movimento |
+|---:|---:|---:|---:|---:|
+| 100 | 13 | 400 pixels/s | 1 s | 120 pixels/s |
+
+Para a comparação de armadura, os valores são peão **1**, cavalo e bispo **3**, torre **5** e rainha **9**. O rei não tem valor material convencional no xadrez; neste jogo, usa **9** ao atacar e nunca recebe armadura.
 
 ### Avanço após o último golpe
 

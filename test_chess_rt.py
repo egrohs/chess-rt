@@ -74,7 +74,7 @@ class PieceTooltipTests(GameTestCase):
         piece.hp = 74
         piece.cooldown = .4
         lines = self.game.piece_info_lines(piece)
-        self.assertIn("Torre preta  |  Valor: 1", lines)
+        self.assertIn("Torre preta  |  Valor: 5", lines)
         self.assertIn("HP: 74 / 100  |  Dano: 13", lines)
         self.assertIn("Armadura: 13  |  Defensores: 1", lines)
         self.assertIn("Recarga: 0.4 s restante / 1 s", lines)
@@ -918,24 +918,26 @@ class CombatTests(GameTestCase):
                 self.assertNotIn(pawn, self.game.board.defenders(target))
                 self.assertNotIn(wrong, self.game.board.defenders(target))
 
-    def test_armor_applies_equally_to_non_king_piece_types(self):
-        for attacker, target_kind in (
-                ("R", "R"), ("R", "Q"), ("N", "B"), ("P", "N")):
-            with self.subTest(attacker=attacker, target=target_kind):
-                self.game.board.pieces = []
-                self.game.projectiles = []
-                self.game.king_alert = None
-                self.game.paused = False
-                shooter = self.add(attacker, "black", 0, 0)
-                target = self.add(target_kind, "white", 4, 4)
-                self.add("R", "white", 4, 2)
-                self.add("B", "white", 2, 2)
-                self.assertEqual(len(self.game.board.defenders(target)), 2)
-                shot = Projectile(shooter, target)
-                shot.x, shot.y = target.x, target.y
-                self.game.projectiles = [shot]
-                self.game.update_projectiles(.01)
-                self.assertEqual(target.hp, target.max_hp)
+    def test_armor_obeys_piece_values_for_both_sides(self):
+        for side in ("white", "black"):
+            for attacker in KINDS:
+                for target_kind in ("Q", "R", "B", "N", "P"):
+                    with self.subTest(side=side, attacker=attacker, target=target_kind):
+                        self.game.board.pieces = []
+                        self.game.projectiles = []
+                        shooter = self.add(attacker, side, 0, 0)
+                        target_side = "black" if side == "white" else "white"
+                        target = self.add(target_kind, target_side, 4, 4)
+                        self.add("R", target_side, 4, 2)
+                        self.add("B", target_side, 2, 2)
+                        self.assertEqual(len(self.game.board.defenders(target)), 2)
+                        shot = Projectile(shooter, target)
+                        shot.x, shot.y = target.x, target.y
+                        self.game.projectiles = [shot]
+                        self.game.update_projectiles(.01)
+                        expected_damage = (shooter.damage if PIECE_VALUES[attacker]
+                                           < PIECE_VALUES[target_kind] else 0)
+                        self.assertEqual(target.hp, target.max_hp - expected_damage)
 
     def test_defenses_are_evaluated_at_impact_and_projectile_keeps_firing_value(self):
         shooter = self.add("P", "black", 6, 0)
@@ -947,7 +949,7 @@ class CombatTests(GameTestCase):
         shot.x, shot.y = target.x, target.y
         self.game.projectiles = [shot]
         self.game.update_projectiles(.01)
-        self.assertEqual(target.hp, target.max_hp)
+        self.assertEqual(target.hp, target.max_hp - shot.damage)
         shot = Projectile(shooter, target)
         defender.alive = False
         shot.x, shot.y = target.x, target.y
@@ -956,15 +958,14 @@ class CombatTests(GameTestCase):
         self.game.update_projectiles(.01)
         self.assertEqual(target.hp, before - shooter.damage)
 
-    def test_lower_value_bypass_is_preserved_if_values_differ(self):
-        shooter = self.add("P", "black", 0, 0)
-        target = self.add("R", "white", 4, 4)
+    def test_bishop_bypasses_queen_armor(self):
+        shooter = self.add("B", "black", 0, 0)
+        target = self.add("Q", "white", 4, 4)
         self.add("R", "white", 4, 2)
         shot = Projectile(shooter, target)
         shot.x, shot.y = target.x, target.y
         self.game.projectiles = [shot]
-        with patch.dict(PIECE_VALUES, {"P": 1, "R": 5}):
-            self.game.update_projectiles(.01)
+        self.game.update_projectiles(.01)
         self.assertEqual(target.hp, target.max_hp - shooter.damage)
 
     def test_king_has_no_defenders_or_armor_but_can_defend_allies(self):
@@ -1007,7 +1008,7 @@ class CombatTests(GameTestCase):
         with patch.object(self.game, "draw_fitted_text",
                           side_effect=lambda text, *args: texts.append(text)):
             self.game.draw_panel()
-        self.assertTrue(any("ARM 13" in text and "Valor 1" in text for text in texts))
+        self.assertTrue(any("ARM 13" in text and "Valor 5" in text for text in texts))
         with patch("pygame.draw.line") as lines:
             self.game.draw_board()
         self.assertTrue(any(call.args[1] == (76, 169, 255)
@@ -1314,7 +1315,7 @@ class CombatTests(GameTestCase):
             self.assertEqual((piece.max_hp, piece.damage, piece.projectile_speed,
                               piece.fire_rate), (100, 13, 400, 1.0))
             self.assertEqual(piece.speed, 120)
-            self.assertEqual(PIECE_VALUES[kind], 1)
+        self.assertEqual(PIECE_VALUES, {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 9})
 
     def test_fires_at_every_valid_target_for_each_piece(self):
         offsets = {
