@@ -217,13 +217,18 @@ class Board:
             if allow_castling and piece.kind == "K" and not piece.has_moved and col == 4:
                 home_row = 7 if piece.side == "white" else 0
                 if row == home_row:
+                    attacked = None
                     for rook_col, king_col, empty_cols in (
                             (7, 6, (5, 6)), (0, 2, (1, 2, 3))):
                         rook = self.at(home_row, rook_col)
                         if (rook is not None and rook.kind == "R" and rook.side == piece.side
-                                and not rook.has_moved
+                                and not rook.has_moved and not rook.is_moving
                                 and all(self.at(home_row, c) is None for c in empty_cols)):
-                            moves.append((home_row, king_col))
+                            if attacked is None:
+                                attacked = self.attacked_squares(piece.side, ignore=piece)
+                            if all((home_row, c) not in attacked
+                                   for c in (4, (4 + king_col) // 2, king_col)):
+                                moves.append((home_row, king_col))
         elif piece.kind == "N":
             for dr, dc in KNIGHT_STEPS:
                 append_if_clear(row + dr, col + dc)
@@ -339,12 +344,49 @@ class Board:
             return None
         return rook
 
-    def attack_line_pieces(self, shooter):
-        """Return pieces on attack squares; sliders stop at the first blocker."""
+    def attack_squares(self, shooter, ignore=None):
+        """Return attacked squares, including empty pawn diagonals and blockers."""
         if not shooter.alive:
             return []
         row = int((shooter.y - BOARD_Y) // CELL)
         col = int((shooter.x - BOARD_X) // CELL)
+        occupied = set()
+        for piece in self.living():
+            if piece is shooter or piece is ignore or piece.is_airborne_knight():
+                continue
+            square = (int((piece.y - BOARD_Y) // CELL),
+                      int((piece.x - BOARD_X) // CELL))
+            occupied.add(square)
+        squares = []
+        if shooter.kind in DIRECTIONS:
+            limit = 1 if shooter.kind == "K" else BOARD_SIZE
+            for dr, dc in DIRECTIONS[shooter.kind]:
+                for step in range(1, limit + 1):
+                    r, c = row + dr * step, col + dc * step
+                    if not in_bounds(r, c):
+                        break
+                    squares.append((r, c))
+                    if (r, c) in occupied:
+                        break
+        elif shooter.kind == "N":
+            for dr, dc in KNIGHT_STEPS:
+                square = (row + dr, col + dc)
+                if in_bounds(*square):
+                    squares.append(square)
+        elif shooter.kind == "P":
+            direction = -1 if shooter.side == "white" else 1
+            for dc in (-1, 1):
+                square = (row + direction, col + dc)
+                if in_bounds(*square):
+                    squares.append(square)
+        return squares
+
+    def attacked_squares(self, friendly_side, ignore=None):
+        return {square for enemy in self.living() if enemy.side != friendly_side
+                for square in self.attack_squares(enemy, ignore=ignore)}
+
+    def attack_line_pieces(self, shooter):
+        """Return pieces on attack squares; sliders stop at the first blocker."""
         occupied = {}
         for piece in self.living():
             if piece is shooter or piece.is_airborne_knight():
@@ -353,24 +395,8 @@ class Board:
                       int((piece.x - BOARD_X) // CELL))
             occupied.setdefault(square, []).append(piece)
         targets = []
-        if shooter.kind in DIRECTIONS:
-            limit = 1 if shooter.kind == "K" else BOARD_SIZE
-            for dr, dc in DIRECTIONS[shooter.kind]:
-                for step in range(1, limit + 1):
-                    r, c = row + dr * step, col + dc * step
-                    if not in_bounds(r, c):
-                        break
-                    occupants = occupied.get((r, c), [])
-                    if occupants:
-                        targets.extend(occupants)
-                        break
-        elif shooter.kind == "N":
-            for dr, dc in KNIGHT_STEPS:
-                targets.extend(occupied.get((row + dr, col + dc), []))
-        elif shooter.kind == "P":
-            direction = -1 if shooter.side == "white" else 1
-            for dc in (-1, 1):
-                targets.extend(occupied.get((row + direction, col + dc), []))
+        for square in self.attack_squares(shooter):
+            targets.extend(occupied.get(square, []))
         return targets
 
     def shot_targets(self, shooter):
@@ -1367,12 +1393,13 @@ class Game:
         self.draw_text(text, x, y, color, font)
 
     def draw_board(self):
+        legal_moves = set(self.board.legal_moves(self.selected)) if self.selected else set()
         for row in range(BOARD_SIZE):
             for col in range(BOARD_SIZE):
                 color = LIGHT_SQUARE if (row + col) % 2 == 0 else DARK_SQUARE
                 rect = pygame.Rect(BOARD_X + col * CELL, BOARD_Y + row * CELL, CELL, CELL)
                 pygame.draw.rect(self.screen, color, rect)
-                if self.selected is not None and (row, col) in self.board.legal_moves(self.selected):
+                if (row, col) in legal_moves:
                     pygame.draw.rect(self.screen, (95, 190, 129, 80), rect)
                     pygame.draw.circle(self.screen, (83, 169, 118), rect.center, 9)
 

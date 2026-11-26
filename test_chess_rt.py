@@ -548,6 +548,18 @@ class MovementTests(GameTestCase):
         self.assertEqual((rook.row, rook.col), (7, 5))
         self.assertFalse(self.game.move_queue)
 
+    def test_queued_castling_rechecks_threats_before_execution(self):
+        king = self.add("K", "white", 7, 4)
+        rook = self.add("R", "white", 7, 7)
+        self.game.move_queue = [(king, (7, 6), False)]
+        enemy = self.add("R", "black", 0, 5)
+        self.game.start_next_queued_move()
+        self.assertFalse(king.is_moving or rook.is_moving)
+        self.assertEqual(len(self.game.move_queue), 1)
+        enemy.alive = False
+        self.game.start_next_queued_move()
+        self.assertTrue(king.is_moving and rook.is_moving)
+
     def test_head_on_collision_stops_both_without_damage(self):
         white = self.add("R", "white", 4, 0)
         black = self.add("R", "black", 4, 2)
@@ -776,6 +788,62 @@ class BoardRulesTests(unittest.TestCase):
                 self.assertTrue(self.board.move_piece(king, destination))
                 self.assertEqual(rook.dest, (row, rook_target))
                 self.assertTrue(rook.is_moving and king.is_moving)
+
+    def test_castling_rejects_attacked_start_transit_and_destination(self):
+        for side, row, enemy_side, enemy_row in (
+                ("white", 7, "black", 0), ("black", 0, "white", 7)):
+            for rook_col, king_col, columns in (
+                    (0, 2, (4, 3, 2)), (7, 6, (4, 5, 6))):
+                for column in columns:
+                    with self.subTest(side=side, rook_col=rook_col, attacked=column):
+                        self.board.pieces = []
+                        king = self.add("K", side, row, 4)
+                        rook = self.add("R", side, row, rook_col)
+                        self.add("R", enemy_side, enemy_row, column)
+                        destination = (row, king_col)
+                        self.assertNotIn(destination, self.board.legal_moves(king))
+                        self.assertFalse(self.board.move_piece(king, destination))
+                        self.assertFalse(king.has_moved or rook.has_moved)
+                        self.assertFalse(king.is_moving or rook.is_moving)
+
+    def test_castling_detects_each_piece_type_and_empty_pawn_attack(self):
+        for kind, location in (("P", (6, 4)), ("N", (5, 4)), ("B", (5, 3)),
+                               ("Q", (5, 5)), ("K", (6, 5))):
+            with self.subTest(kind=kind):
+                self.board.pieces = []
+                king = self.add("K", "white", 7, 4)
+                self.add("R", "white", 7, 7)
+                self.add(kind, "black", *location)
+                self.assertIsNone(self.board.at(7, 5))
+                self.assertNotIn((7, 6), self.board.legal_moves(king))
+
+    def test_castling_allows_blocked_attack_and_attacked_rook_square(self):
+        king = self.add("K", "white", 7, 4)
+        self.add("R", "white", 7, 0)
+        self.add("R", "black", 0, 3)
+        blocker = self.add("P", "white", 4, 3)
+        self.add("R", "black", 0, 1)
+        self.assertIn((7, 2), self.board.legal_moves(king))
+        blocker.alive = False
+        self.assertNotIn((7, 2), self.board.legal_moves(king))
+
+    def test_castling_threats_follow_current_position_of_moving_piece(self):
+        king = self.add("K", "white", 7, 4)
+        self.add("R", "white", 7, 7)
+        enemy = self.add("N", "black", 2, 0)
+        enemy.is_moving = True
+        enemy.dest = (4, 4)
+        enemy.x, enemy.y = cell_center(5, 4)
+        self.assertNotIn((7, 6), self.board.legal_moves(king))
+        enemy.x, enemy.y = cell_center(2, 0)
+        self.assertIn((7, 6), self.board.legal_moves(king))
+
+    def test_castling_requires_rook_to_be_stationary(self):
+        king = self.add("K", "white", 7, 4)
+        rook = self.add("R", "white", 7, 7)
+        rook.is_moving = True
+        self.assertNotIn((7, 6), self.board.legal_moves(king))
+        self.assertFalse(self.board.move_piece(king, (7, 6)))
 
 
 class CombatTests(GameTestCase):

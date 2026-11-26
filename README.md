@@ -74,7 +74,7 @@ Combat?
 ## TODO
 
 
-Como tratar o enpassant, e o mate??? hoje não trata, e roque tb não avalia xeque.
+Como tratar o enpassant, e o mate??? hoje não trata.
 
 Map editor com fen import.
 

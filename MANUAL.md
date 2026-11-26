@@ -75,7 +75,9 @@ Para mudar a sequência, arraste uma linha pendente e solte sobre outra linha da
 
 ### Roque
 
-O rei pode mover-se duas casas em direção à torre original, que se desloca simultaneamente para o outro lado dele. É possível fazer roque curto ou longo se o rei e a torre correspondente ainda não tiverem se movido e as casas entre eles estiverem vazias. No roque, rei e torre não bloqueiam um ao outro.
+O rei pode mover-se duas casas em direção à torre original, que se desloca simultaneamente para o outro lado dele. É possível fazer roque curto ou longo se o rei e a torre correspondente ainda não tiverem se movido, estiverem parados e as casas entre eles estiverem vazias. A casa inicial do rei, a casa que ele atravessa e a casa de chegada não podem estar atacadas por peças adversárias. A casa percorrida somente pela torre pode estar atacada. No roque, rei e torre não bloqueiam um ao outro.
+
+As ameaças são verificadas ao iniciar o roque, usando as posições físicas atuais das peças e suas linhas de ataque, inclusive diagonais vazias de peões. Peças adversárias em movimento também contam como ameaça; projéteis em voo não são considerados nessa verificação. Como o jogo é em tempo real, uma nova ameaça pode surgir depois que o roque começa.
 
 ### Promoção de peão
 
@@ -132,4 +134,4 @@ O avanço não interrompe um deslocamento em curso e ocorre com a velocidade nor
 
 ## Adversário e diferenças do xadrez tradicional
 
-A IA avalia movimentos periodicamente durante o tempo de jogo, buscando aproximação e posições de tiro. A pausa por dano ao rei não é uma verificação de xeque ou xeque-mate tradicional; a condição de vitória é a destruição do rei por dano. O roque também não verifica se o rei está em xeque ou passa por casas atacadas. A captura *en passant* não está implementada.
+A IA avalia movimentos periodicamente durante o tempo de jogo, buscando aproximação e posições de tiro. A pausa por dano ao rei não é uma verificação de xeque ou xeque-mate tradicional; a condição de vitória é a destruição do rei por dano. A captura *en passant* não está implementada.
