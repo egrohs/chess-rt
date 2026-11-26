@@ -67,6 +67,7 @@ CHESS_SYMBOLS = {
 }
 PIECE_STATS = {kind: (100, 13, 400, 1.0) for kind in KINDS}
 PIECE_VALUES = {kind: 1 for kind in KINDS}
+ARMOR_PER_DEFENDER = 13
 DIRECTIONS = {
     "R": ((1, 0), (-1, 0), (0, 1), (0, -1)),
     "B": ((1, 1), (1, -1), (-1, 1), (-1, -1)),
@@ -376,11 +377,14 @@ class Board:
         return [piece for piece in self.attack_line_pieces(shooter) if piece.side != shooter.side]
 
     def defenders(self, target):
-        if not target.alive or target.is_airborne_knight():
+        if not target.alive or target.kind == "K" or target.is_airborne_knight():
             return []
         return [piece for piece in self.living()
                 if piece is not target and piece.side == target.side
                 and not piece.is_moving and target in self.attack_line_pieces(piece)]
+
+    def armor(self, target):
+        return len(self.defenders(target)) * ARMOR_PER_DEFENDER
 
 
 class Game:
@@ -411,6 +415,7 @@ class Game:
         self.winner = None
         self.king_alert = None
         self.pending_king_alerts = []
+        self.black_king_response = None
         self.promotion_queue = []
         self.elapsed = 0.0
         self.game_log = []
@@ -557,20 +562,30 @@ class Game:
             king.row, king.col, king.x, king.y = old
 
     def alert_king_damage(self, king):
+        if king.side == "black":
+            self.black_move_queue.clear()
+            self.black_king_response = {"king": king, "phase": "choose",
+                                        "piece": None, "destination": None}
+            self.log_event(f"{self.describe_piece(king)} sofreu dano: IA busca fuga.")
+            if king.is_moving:
+                safe = king.dest is not None and self.square_threats(king, king.dest) == 0
+                self.black_king_response.update(
+                    phase="ready_escape" if safe else "ready_clear",
+                    piece=king, destination=king.dest)
+            else:
+                self.prepare_black_king_response()
+            return
         if self.king_alert is not None:
             if self.king_alert["king"] is not king:
                 self.pending_king_alerts.append(self.king_alert)
             self.king_alert = None
         self.pending_king_alerts = [alert for alert in self.pending_king_alerts
                                     if alert["king"] is not king]
-        if king.side == "white":
-            self.move_queue.clear()
-            self.active_white_order = None
-            self.queue_drag = None
-            self.board_drag = None
-            self.queue_offset = 0
-        else:
-            self.black_move_queue.clear()
+        self.move_queue.clear()
+        self.active_white_order = None
+        self.queue_drag = None
+        self.board_drag = None
+        self.queue_offset = 0
         self.paused = True
         self.king_alert = {"king": king, "phase": "choose", "piece": None,
                            "destination": None}
@@ -580,12 +595,10 @@ class Game:
             safe = king.dest is not None and self.square_threats(king, king.dest) == 0
             self.king_alert.update(phase="ready_escape" if safe else "ready_clear",
                                    piece=king, destination=king.dest)
-        elif king.side == "black":
-            self.prepare_black_king_response()
         self.set_message("Rei sob ataque! Prepare a resposta antes de retomar.")
 
     def prepare_black_king_response(self):
-        alert = self.king_alert
+        alert = self.black_king_response
         king = alert["king"]
         moves = self.escape_moves(king)
         if moves:
@@ -668,9 +681,30 @@ class Game:
                             if not (order[0] is piece and order[1] == destination)]
         alert.update(phase="choose", piece=None, destination=None)
         self.paused = True
-        if alert["king"].side == "black":
-            self.prepare_black_king_response()
         self.set_message("Rei sob ataque: prepare uma fuga.")
+
+    def update_black_king_response(self):
+        alert = self.black_king_response
+        if alert is None:
+            return
+        king = alert["king"]
+        if not king.alive:
+            self.black_king_response = None
+            return
+        if alert["phase"] == "choose":
+            self.prepare_black_king_response()
+            return
+        piece, destination = alert["piece"], alert["destination"]
+        if piece.is_moving:
+            return
+        if (piece.alive and (piece.row, piece.col) == destination
+                and alert["phase"] == "ready_escape"):
+            self.black_king_response = None
+            return
+        self.black_move_queue[:] = [order for order in self.black_move_queue
+                                    if not (order[0] is piece and order[1] == destination)]
+        alert.update(phase="choose", piece=None, destination=None)
+        self.prepare_black_king_response()
 
     @staticmethod
     def describe_piece(piece):
@@ -820,7 +854,7 @@ class Game:
                     projectile.y += dy / distance * step
                 continue
             if distance <= max(travel, target.radius + 3):
-                armor = len(self.board.defenders(target))
+                armor = self.board.armor(target)
                 damage = projectile.damage
                 if PIECE_VALUES[projectile.owner_kind] >= PIECE_VALUES[target.kind]:
                     damage = max(0, damage - armor)
@@ -838,9 +872,12 @@ class Game:
                     shooter = projectile.owner
                     if shooter.alive and self.winner is None:
                         self.enqueue_capture_advance(shooter, (row, col))
+                    if self.winner:
+                        break
                 elif target.kind == "K" and damage > 0:
                     self.alert_king_damage(target)
-                    break
+                    if target.side == "white":
+                        break
             elif distance:
                 projectile.x += dx / distance * travel
                 projectile.y += dy / distance * travel
@@ -849,7 +886,9 @@ class Game:
     def ai_turn(self):
         pending = {piece for piece, _, _ in self.black_move_queue}
         black_pieces = [p for p in self.board.living()
-                        if p.side == "black" and not p.is_moving and p not in pending]
+                        if p.side == "black" and not p.is_moving and p not in pending
+                        and not (self.black_king_response is not None
+                                 and p is self.black_king_response["king"])]
         white_pieces = [p for p in self.board.living() if p.side == "white"]
         if not black_pieces or not white_pieces:
             return
@@ -938,13 +977,14 @@ class Game:
         self.update_pieces(dt)
         if self.promotion_queue:
             return
-        if self.king_alert is not None and self.king_alert["king"].side == "black":
+        if self.black_king_response is not None:
             self.start_black_capture_moves()
             self.start_next_queued_move()
         else:
             self.start_next_queued_move()
             self.start_black_capture_moves()
         self.update_king_response()
+        self.update_black_king_response()
         self.refresh_blocked_orders()
         if self.paused:
             return
@@ -1474,6 +1514,9 @@ class Game:
                                else "Executando resposta ao ataque")
             self.draw_fitted_text(f"Rei {side}: {instruction}", PANEL_X + 16, 73,
                                   WIDTH - PANEL_X - 32, GOLD, self.small_font)
+        elif self.black_king_response is not None:
+            self.draw_fitted_text("Rei preto sob ataque: IA busca fuga", PANEL_X + 16, 73,
+                                  WIDTH - PANEL_X - 32, GOLD, self.small_font)
         else:
             self.draw_text(f"Brancas: {white_count}     Pretas: {black_count}",
                            PANEL_X + 16, 73, (205, 211, 221), self.small_font)
@@ -1487,7 +1530,7 @@ class Game:
             piece = self.selected
             self.draw_fitted_text(
                 f"{KIND_NAMES[piece.kind]}  HP {int(piece.hp)}/{piece.max_hp}"
-                f"  ARM {len(self.board.defenders(piece))}  Valor {PIECE_VALUES[piece.kind]}",
+                f"  ARM {self.board.armor(piece)}  Valor {PIECE_VALUES[piece.kind]}",
                 PANEL_X + 16, 176, WIDTH - PANEL_X - 32, GOLD, self.small_font)
         else:
             self.draw_text("Selecione uma peca branca.", PANEL_X + 16, 176,

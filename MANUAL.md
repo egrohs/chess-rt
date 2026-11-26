@@ -8,9 +8,11 @@ A partida começa **pausada**. Pressione **Espaço** para alternar entre pausa t
 
 ### Rei atingido e fuga
 
-Quando um rei sobrevive a um disparo, o jogo pausa, exibe um alerta e limpa as ordens pendentes do lado atingido. Deslocamentos já iniciados continuam após a retomada. O jogador deve escolher uma casa livre e disponível para o rei branco e pressionar **Espaço**; a IA prepara a fuga do rei preto, priorizando casas com menos linhas de tiro inimigas, e o jogador retoma com **Espaço**. Se o rei já estiver em movimento para uma casa sem linha de tiro inimiga, esse movimento conta como fuga; caso contrário, ele termina antes de se pedir outra resposta.
+Quando o rei branco sobrevive a um disparo, o jogo pausa, exibe um alerta e limpa as ordens pendentes das brancas. Deslocamentos já iniciados continuam após a retomada. O jogador deve escolher uma casa livre e disponível para o rei branco e pressionar **Espaço**. Se o rei já estiver em movimento para uma casa sem linha de tiro inimiga, esse movimento conta como fuga; caso contrário, ele termina antes de se pedir outra resposta.
 
-Se não houver casa disponível, é possível mover uma peça aliada adjacente para fora da vizinhança do rei, abrindo espaço. A partida pausa novamente após esse deslocamento para exigir a fuga. Caso não haja fuga nem peça que possa liberar espaço, ou haja movimentos aliados em andamento, é possível retomar com **Espaço**; se não houver alternativa, a partida continua sob risco. Projéteis já disparados continuam perseguindo seus alvos, inclusive o rei: uma fuga não garante segurança. Não há xeque-mate automático; a derrota ocorre quando o HP do rei chega a zero.
+Quando o rei preto sobrevive a um disparo, o jogo **não pausa**. As ordens pendentes das pretas são limpas e a IA prepara sua fuga automaticamente, priorizando casas com menos linhas de tiro inimigas. Se necessário, ela tenta primeiro liberar uma casa com outra peça; se nenhuma opção estiver disponível, continua tentando enquanto a partida prossegue.
+
+Se não houver casa disponível para o rei branco, é possível mover uma peça aliada adjacente para fora de sua vizinhança, abrindo espaço. A partida pausa novamente após esse deslocamento para exigir a fuga. Caso não haja fuga nem peça que possa liberar espaço, ou haja movimentos aliados em andamento, é possível retomar com **Espaço**; se não houver alternativa, a partida continua sob risco. Projéteis já disparados continuam perseguindo seus alvos, inclusive o rei: uma fuga não garante segurança. Não há xeque-mate automático; a derrota ocorre quando o HP do rei chega a zero.
 
 ## Comandos e interface
 
@@ -109,11 +111,11 @@ Nas linhas de torre, bispo e rainha, a primeira peça encontrada bloqueia a linh
 
 ### Defesa e armadura
 
-Uma peça parada defende cada aliada situada em uma de suas casas de ataque, seguindo as mesmas regras de linha de visão e bloqueio dos tiros. Peões defendem somente nas diagonais frontais; cavalos ignoram obstáculos. Peças em movimento não defendem, assim como não atiram; um cavalo durante o salto não pode ser defendido nem bloquear linhas. As casas são determinadas pelas posições físicas atuais, e a defesa é recalculada no instante do impacto.
+Uma peça parada defende cada aliada situada em uma de suas casas de ataque, seguindo as mesmas regras de linha de visão e bloqueio dos tiros. **O rei é a única peça que não pode ser defendida e nunca recebe armadura**, mas pode defender suas aliadas enquanto estiver parado. Peões defendem somente nas diagonais frontais; cavalos ignoram obstáculos. Peças em movimento não defendem, assim como não atiram; um cavalo durante o salto não pode ser defendido nem bloquear linhas. As casas são determinadas pelas posições físicas atuais, e a defesa é recalculada no instante do impacto.
 
-Cada defensor concede **1 ponto de armadura**, que reduz em 1 o dano de **cada** projétil recebido, até um mínimo de zero. A armadura não é consumida. A regra de ignorar armadura quando o atacante tem valor menor permanece, mas não ocorre no balanceamento atual: todas as peças têm valor **1**.
+Cada defensor concede **13 pontos de armadura**, que reduzem o dano de **cada** projétil recebido, até um mínimo de zero. A armadura não é consumida. A regra de ignorar armadura quando o atacante tem valor menor permanece, mas não ocorre no balanceamento atual: todas as peças têm valor **1**.
 
-Ao selecionar uma peça, o painel mostra seu valor e sua armadura, e linhas azuis mostram seus defensores. Por exemplo, um projétil de dano 13 contra uma peça com 3 defensores causa 10 de dano. Um impacto que cause zero de dano não ativa a pausa de rei atingido.
+Ao selecionar uma peça, o painel mostra seu valor e sua armadura, e linhas azuis mostram seus defensores. Um único defensor anula o dano de cada projétil de 13 pontos; defensores adicionais concedem mais 13 pontos cada. Um impacto que cause zero de dano não ativa a pausa de rei atingido.
 
 Todas as peças têm os mesmos atributos de combate e velocidade, mas mantêm seus padrões próprios de movimento e ataque:
 

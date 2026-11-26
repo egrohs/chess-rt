@@ -13,9 +13,9 @@ python chess_rt.py
 
 O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma peça branca com o botão esquerdo, escolha uma casa e pressione **Espaço** para iniciar o tempo real. Os tiros têm cores distintas por tipo de peça, identificadas na legenda do painel.
 
-Quando um rei sofre dano, o jogo pausa e limpa as ordens pendentes do lado atingido. Prepare a fuga do rei ou libere uma casa, se ele estiver cercado; a IA prepara a resposta das pretas. Pressione **Espaço** para continuar. Os detalhes e exceções estão no manual.
+Quando o rei branco sofre dano, o jogo pausa e limpa as ordens pendentes das brancas. Prepare sua fuga ou libere uma casa, se ele estiver cercado, e pressione **Espaço**. O dano ao rei preto não pausa o jogo; a IA prepara sua resposta automaticamente.
 
-Peças aliadas paradas em posição de ataque concedem armadura. Todas as peças têm os mesmos atributos e valor; seus movimentos e linhas de ataque continuam diferentes. Selecione uma peça para ver sua armadura e seus defensores em azul.
+Cada peça aliada parada em posição de ataque concede 13 pontos de armadura, anulando o dano atual de um projétil. O rei não recebe armadura, mas pode defender outras peças. Todas as peças têm os mesmos atributos e valor; seus movimentos e linhas de ataque continuam diferentes. Selecione uma peça para ver sua armadura e seus defensores em azul.
 
 Quando um peão branco chega à última fileira, escolha sua promoção no menu; a partida retoma após a escolha. A IA promove seus peões a rainha.
 

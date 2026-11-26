@@ -706,6 +706,28 @@ class BoardRulesTests(unittest.TestCase):
 
 
 class CombatTests(GameTestCase):
+    def test_defender_provides_13_armor_against_each_hit(self):
+        shooter = self.add("R", "black", 0, 0)
+        target = self.add("R", "white", 4, 4)
+        defender = self.add("R", "white", 4, 2)
+        self.assertEqual(self.game.board.armor(target), 13)
+        for _ in range(2):
+            shot = Projectile(shooter, target)
+            shot.x, shot.y = target.x, target.y
+            self.game.projectiles = [shot]
+            self.game.update_projectiles(.01)
+            self.assertEqual(target.hp, target.max_hp)
+        second = self.add("B", "white", 2, 2)
+        self.assertEqual(self.game.board.armor(target), 26)
+        defender.alive = False
+        self.assertEqual(self.game.board.armor(target), 13)
+        second.alive = False
+        shot = Projectile(shooter, target)
+        shot.x, shot.y = target.x, target.y
+        self.game.projectiles = [shot]
+        self.game.update_projectiles(.01)
+        self.assertEqual(target.hp, target.max_hp - 13)
+
     def test_defenders_follow_attack_geometry_and_line_of_sight(self):
         target = self.add("Q", "white", 4, 4)
         rook = self.add("R", "white", 4, 0)
@@ -732,9 +754,9 @@ class CombatTests(GameTestCase):
                 self.assertNotIn(pawn, self.game.board.defenders(target))
                 self.assertNotIn(wrong, self.game.board.defenders(target))
 
-    def test_armor_applies_equally_to_all_piece_types(self):
+    def test_armor_applies_equally_to_non_king_piece_types(self):
         for attacker, target_kind in (
-                ("R", "R"), ("R", "Q"), ("N", "B"), ("P", "K")):
+                ("R", "R"), ("R", "Q"), ("N", "B"), ("P", "N")):
             with self.subTest(attacker=attacker, target=target_kind):
                 self.game.board.pieces = []
                 self.game.projectiles = []
@@ -749,7 +771,7 @@ class CombatTests(GameTestCase):
                 shot.x, shot.y = target.x, target.y
                 self.game.projectiles = [shot]
                 self.game.update_projectiles(.01)
-                self.assertEqual(target.hp, target.max_hp - 11)
+                self.assertEqual(target.hp, target.max_hp)
 
     def test_defenses_are_evaluated_at_impact_and_projectile_keeps_firing_value(self):
         shooter = self.add("P", "black", 6, 0)
@@ -761,7 +783,7 @@ class CombatTests(GameTestCase):
         shot.x, shot.y = target.x, target.y
         self.game.projectiles = [shot]
         self.game.update_projectiles(.01)
-        self.assertEqual(target.hp, target.max_hp - (PIECE_STATS["P"][1] - 1))
+        self.assertEqual(target.hp, target.max_hp)
         shot = Projectile(shooter, target)
         defender.alive = False
         shot.x, shot.y = target.x, target.y
@@ -781,18 +803,27 @@ class CombatTests(GameTestCase):
             self.game.update_projectiles(.01)
         self.assertEqual(target.hp, target.max_hp - shooter.damage)
 
-    def test_zero_damage_does_not_trigger_king_alert(self):
-        king = self.add("K", "white", 4, 4)
-        self.add("R", "white", 4, 2)
-        shooter = self.add("Q", "black", 0, 0)
-        shot = Projectile(shooter, king)
-        shot.damage = 1
-        shot.x, shot.y = king.x, king.y
-        self.game.projectiles = [shot]
-        self.game.update_projectiles(.01)
-        self.assertEqual(king.hp, king.max_hp)
-        self.assertFalse(self.game.paused)
-        self.assertIsNone(self.game.king_alert)
+    def test_king_has_no_defenders_or_armor_but_can_defend_allies(self):
+        for side in ("white", "black"):
+            with self.subTest(side=side):
+                self.game.board.pieces = []
+                self.game.king_alert = None
+                self.game.paused = False
+                king = self.add("K", side, 4, 4)
+                ally = self.add("R", side, 4, 3)
+                shooter = self.add("Q", "black" if side == "white" else "white", 0, 0)
+                self.assertEqual(self.game.board.defenders(king), [])
+                self.assertEqual(self.game.board.armor(king), 0)
+                self.assertIn(king, self.game.board.defenders(ally))
+                shot = Projectile(shooter, king)
+                shot.x, shot.y = king.x, king.y
+                self.game.projectiles = [shot]
+                self.game.update_projectiles(.01)
+                self.assertEqual(king.hp, king.max_hp - shooter.damage)
+                self.assertEqual(self.game.paused, side == "white")
+                response = (self.game.king_alert if side == "white"
+                            else self.game.black_king_response)
+                self.assertIs(response["king"], king)
 
     def test_knight_in_flight_cannot_be_defended_or_block_defense(self):
         target = self.add("R", "white", 4, 4)
@@ -812,7 +843,7 @@ class CombatTests(GameTestCase):
         with patch.object(self.game, "draw_fitted_text",
                           side_effect=lambda text, *args: texts.append(text)):
             self.game.draw_panel()
-        self.assertTrue(any("ARM 1" in text and "Valor 1" in text for text in texts))
+        self.assertTrue(any("ARM 13" in text and "Valor 1" in text for text in texts))
         with patch("pygame.draw.line") as lines:
             self.game.draw_board()
         self.assertTrue(any(call.args[1] == (76, 169, 255)
@@ -869,9 +900,11 @@ class CombatTests(GameTestCase):
             with self.assertWarnsRegex(RuntimeWarning, "Audio indisponivel"):
                 self.assertEqual(self.game.load_sounds(), {})
 
-    def hit_king(self, king):
+    def hit_king(self, king, damage=None):
         shooter = self.add("R", "black" if king.side == "white" else "white", 2, 7)
         projectile = Projectile(shooter, king)
+        if damage is not None:
+            projectile.damage = damage
         projectile.x, projectile.y = king.x, king.y
         self.game.projectiles.append(projectile)
         self.game.update_projectiles(.01)
@@ -903,14 +936,14 @@ class CombatTests(GameTestCase):
         self.game.move_queue = [(white, (5, 4), False)]
         self.game.black_move_queue = [(pawn, (2, 3), False)]
         self.hit_king(king)
-        self.assertTrue(self.game.paused)
-        self.assertEqual(self.game.king_alert["phase"], "ready_escape")
+        self.assertFalse(self.game.paused)
+        self.assertEqual(self.game.black_king_response["phase"], "ready_escape")
         self.assertEqual(len(self.game.black_move_queue), 1)
         self.assertIs(self.game.black_move_queue[0][0], king)
         self.assertEqual(len(self.game.move_queue), 1)
-        self.game.paused = False
         self.tick(45)
-        self.assertIsNone(self.game.king_alert)
+        self.assertFalse(self.game.paused)
+        self.assertIsNone(self.game.black_king_response)
         self.assertNotEqual((king.row, king.col), (4, 4))
 
     def test_blocked_king_can_move_ally_to_free_square_then_must_escape(self):
@@ -977,15 +1010,11 @@ class CombatTests(GameTestCase):
         self.add("P", "black", 1, 1)
         self.add("P", "black", 0, 1)
         self.hit_king(king)
-        self.assertEqual(self.game.king_alert["phase"], "ready_clear")
-        self.assertIs(self.game.king_alert["piece"], rook)
-        self.game.paused = False
+        self.assertEqual(self.game.black_king_response["phase"], "ready_clear")
+        self.assertIs(self.game.black_king_response["piece"], rook)
         self.tick(80)
-        self.assertTrue(self.game.paused)
-        self.assertEqual(self.game.king_alert["phase"], "ready_escape")
-        self.game.paused = False
-        self.tick(30)
-        self.assertIsNone(self.game.king_alert)
+        self.assertFalse(self.game.paused)
+        self.assertIsNone(self.game.black_king_response)
         self.assertEqual((king.row, king.col), (1, 0))
 
     def test_overlapping_king_alerts_preserve_both_responses(self):
@@ -995,15 +1024,113 @@ class CombatTests(GameTestCase):
         self.game.enqueue_player_move(white, (6, 4))
         self.game.paused = False
         self.hit_king(black)
-        self.assertIs(self.game.king_alert["king"], black)
-        self.assertEqual(len(self.game.pending_king_alerts), 1)
-        self.game.paused = False
-        self.tick(40)
+        self.assertIs(self.game.king_alert["king"], white)
+        self.assertIs(self.game.black_king_response["king"], black)
+        self.assertFalse(self.game.paused)
+        self.tick(50)
+        self.assertIsNone(self.game.king_alert)
+        self.assertIsNone(self.game.black_king_response)
+
+    def test_black_king_hit_continues_processing_projectiles(self):
+        king = self.add("K", "black", 4, 4)
+        target = self.add("P", "black", 6, 3)
+        shooter = self.add("R", "white", 2, 0)
+        first = Projectile(shooter, king)
+        second = Projectile(shooter, target)
+        first.x, first.y = king.x, king.y
+        second.x, second.y = target.x, target.y
+        self.game.projectiles = [first, second]
+        self.game.update_projectiles(.01)
+        self.assertFalse(self.game.paused)
+        self.assertEqual(target.hp, target.max_hp - shooter.damage)
+        self.assertEqual(self.game.projectiles, [])
+
+    def test_black_king_hit_preserves_white_alert_and_existing_pause(self):
+        white = self.add("K", "white", 7, 4)
+        black = self.add("K", "black", 0, 4)
+        self.hit_king(white)
+        alert = self.game.king_alert
+        self.hit_king(black)
+        self.assertTrue(self.game.paused)
+        self.assertIs(self.game.king_alert, alert)
+        self.assertIs(self.game.black_king_response["king"], black)
+
+    def test_black_king_hit_does_not_override_promotion_pause(self):
+        king = self.add("K", "black", 0, 0)
+        pawn = self.add("P", "white", 1, 4)
+        self.assertTrue(self.game.board.move_piece(pawn, (0, 4)))
+        self.game.update_pieces(1)
+        self.hit_king(king)
+        self.assertTrue(self.game.paused)
+        self.assertEqual(self.game.promotion_queue, [pawn])
+        self.game.choose_promotion("Q")
+        self.assertFalse(self.game.paused)
+        self.assertIs(self.game.black_king_response["king"], king)
+
+    def test_black_king_hit_preserves_manual_pause(self):
+        king = self.add("K", "black", 4, 4)
+        self.game.paused = True
+        self.hit_king(king)
+        self.assertTrue(self.game.paused)
+        self.assertIs(self.game.black_king_response["king"], king)
+
+    def test_projectiles_hit_both_kings_before_white_pause(self):
+        black = self.add("K", "black", 0, 4)
+        white = self.add("K", "white", 7, 4)
+        white_shooter = self.add("R", "white", 6, 0)
+        black_shooter = self.add("R", "black", 1, 0)
+        black_hit = Projectile(white_shooter, black)
+        white_hit = Projectile(black_shooter, white)
+        black_hit.x, black_hit.y = black.x, black.y
+        white_hit.x, white_hit.y = white.x, white.y
+        self.game.projectiles = [black_hit, white_hit]
+        self.game.update_projectiles(.01)
         self.assertTrue(self.game.paused)
         self.assertIs(self.game.king_alert["king"], white)
-        self.game.paused = False
-        self.tick(40)
-        self.assertIsNone(self.game.king_alert)
+        self.assertIs(self.game.black_king_response["king"], black)
+        self.assertEqual(self.game.projectiles, [])
+
+    def test_black_king_in_unsafe_motion_replans_without_pause(self):
+        king = self.add("K", "black", 4, 4)
+        self.assertTrue(self.game.board.move_piece(king, (3, 4)))
+        with patch.object(self.game, "square_threats", return_value=1):
+            self.hit_king(king)
+            self.assertEqual(self.game.black_king_response["phase"], "ready_clear")
+            self.tick(18)
+            self.assertFalse(self.game.paused)
+            self.assertEqual(self.game.black_king_response["phase"], "ready_escape")
+            self.tick(25)
+        self.assertFalse(self.game.paused)
+        self.assertIsNone(self.game.black_king_response)
+        self.assertNotEqual((king.row, king.col), (3, 4))
+
+    def test_projectiles_stop_after_king_dies(self):
+        king = self.add("K", "black", 4, 4)
+        target = self.add("P", "black", 6, 3)
+        shooter = self.add("R", "white", 2, 0)
+        king.hp = 1
+        first = Projectile(shooter, king)
+        second = Projectile(shooter, target)
+        first.x, first.y = king.x, king.y
+        second.x, second.y = target.x, target.y
+        self.game.projectiles = [first, second]
+        self.game.update_projectiles(.01)
+        self.assertEqual(self.game.winner, "white")
+        self.assertEqual(target.hp, target.max_hp)
+        self.assertEqual(self.game.projectiles, [second])
+
+    def test_black_king_without_escape_does_not_pause_and_retries(self):
+        king = self.add("K", "black", 0, 0)
+        blockers = [self.add("P", "white", *square)
+                    for square in ((0, 1), (1, 0), (1, 1))]
+        self.hit_king(king)
+        self.assertEqual(self.game.black_king_response["phase"], "choose")
+        self.tick(5)
+        self.assertFalse(self.game.paused)
+        blockers[0].alive = False
+        self.tick(50)
+        self.assertFalse(self.game.paused)
+        self.assertEqual((king.row, king.col), (0, 1))
 
     def test_space_requires_escape_but_allows_resume_after_preparation(self):
         king = self.add("K", "white", 4, 4)
