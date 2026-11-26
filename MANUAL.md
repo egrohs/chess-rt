@@ -14,6 +14,7 @@ A partida começa **pausada**. Pressione **Espaço** para alternar entre pausa t
 | Clique esquerdo numa casa | Define o destino da peça selecionada |
 | Clique esquerdo em outra peça branca | Troca a seleção |
 | Clique direito | Desseleciona |
+| Clique em uma ordem no painel | Cancela o movimento pendente |
 | Espaço | Pausa ou retoma a partida |
 | R | Reinicia, inclusive após vitória ou derrota |
 | Esc | Sai do jogo |
@@ -42,6 +43,8 @@ Torre, bispo e rainha não podem iniciar um movimento atravessando outra peça. 
 Apenas um movimento branco é executado por vez, exceto rei e torre durante um roque. Enquanto uma peça se move, você pode selecionar outra peça parada e adicionar um destino à fila. O movimento em curso aparece com o número **1**, e as ordens seguintes são numeradas no tabuleiro e no painel.
 
 É possível enfileirar uma ordem que ainda não seja legal. Ela espera até se tornar legal e, enquanto estiver no início da fila, impede as ordens posteriores de começar. Se a peça da ordem for destruída, a ordem é descartada. Ao clicar numa casa ocupada por outra peça branca, a seleção muda para essa peça em vez de criar uma ordem para a casa.
+
+Para cancelar uma ordem pendente, clique na linha correspondente no painel lateral, identificada por **[X]**. Isso também funciona durante a pausa e para avanços automáticos que ainda não começaram. Use os botões **[<]** e **[>]** para acessar as demais ordens quando a lista for longa. O movimento já em curso não é cancelado; as ordens restantes são renumeradas automaticamente.
 
 ### Roque
 

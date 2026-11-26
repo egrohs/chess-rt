@@ -15,6 +15,10 @@ PANEL_X = BOARD_X + BOARD_PIXELS + 24
 WIDTH = PANEL_X + 260
 HEIGHT = BOARD_Y + BOARD_PIXELS + 24
 FPS = 60
+QUEUE_FIRST_Y = 645
+QUEUE_ROW_HEIGHT = 22
+QUEUE_ROWS = 6
+QUEUE_NAV_Y = 777
 
 BG = (20, 23, 31)
 PANEL = (29, 34, 45)
@@ -297,6 +301,7 @@ class Game:
         self.paused = True
         self.selected = None
         self.move_queue = []
+        self.queue_offset = 0
         self.black_move_queue = []
         self.projectiles = []
         self.particles = []
@@ -545,6 +550,9 @@ class Game:
 
     def handle_click(self, position):
         x, y = position
+        if PANEL_X <= x < WIDTH - 16 and y >= QUEUE_FIRST_Y:
+            self.handle_queue_click(position)
+            return
         col = int((x - BOARD_X) // CELL)
         row = int((y - BOARD_Y) // CELL)
         if not in_bounds(row, col):
@@ -576,6 +584,36 @@ class Game:
             self.set_message(f"{KIND_NAMES[clicked.kind]} selecionado.")
         else:
             self.selected = None
+
+    def queue_view(self):
+        active = self.active_white_move()
+        orders = self.visible_move_queue(active)
+        capacity = QUEUE_ROWS - int(active is not None)
+        self.queue_offset = max(0, min(self.queue_offset, max(0, len(orders) - capacity)))
+        return active, orders, capacity
+
+    def handle_queue_click(self, position):
+        x, y = position
+        active, orders, capacity = self.queue_view()
+        if QUEUE_NAV_Y <= y < QUEUE_NAV_Y + 18:
+            if PANEL_X + 16 <= x < PANEL_X + 66:
+                self.queue_offset = max(0, self.queue_offset - capacity)
+            elif WIDTH - 78 <= x < WIDTH - 28:
+                self.queue_offset = min(max(0, len(orders) - capacity),
+                                        self.queue_offset + capacity)
+            return
+        if not (PANEL_X + 16 <= x < WIDTH - 28):
+            return
+        line = (y - QUEUE_FIRST_Y) // QUEUE_ROW_HEIGHT
+        if line < 0 or line >= QUEUE_ROWS or (active is not None and line == 0):
+            return
+        visible_index = self.queue_offset + line - int(active is not None)
+        if visible_index >= len(orders):
+            return
+        hidden_active = len(self.move_queue) - len(orders)
+        self.move_queue.pop(hidden_active + visible_index)
+        self.queue_view()
+        self.set_message("Ordem da fila cancelada.")
 
     def start_next_queued_move(self):
         if not self.move_queue:
@@ -810,10 +848,9 @@ class Game:
                            (205, 211, 221), self.small_font)
         pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 610),
                          (WIDTH - 28, 610), 1)
-        self.draw_text("ORDEM DOS MOVIMENTOS", PANEL_X + 16, 622, (84, 220, 232),
+        self.draw_text("FILA: CLIQUE PARA CANCELAR", PANEL_X + 16, 622, (84, 220, 232),
                        self.small_font)
-        active_move = self.active_white_move()
-        queued_orders = self.visible_move_queue(active_move)
+        active_move, queued_orders, capacity = self.queue_view()
         if active_move is None and not queued_orders:
             self.draw_text("Nenhuma ordem aguardando.", PANEL_X + 16, 645,
                            (160, 170, 185), self.small_font)
@@ -825,20 +862,22 @@ class Game:
                 self.draw_text(f"1. Em curso: {KIND_NAMES[active_move.kind]} -> {square}",
                                PANEL_X + 16, 645, (84, 220, 232), self.small_font)
                 line = 1
-            visible_orders = max(0, 6 - line)
             first_number = 2 if active_move is not None else 1
             for index, (piece, destination, automatic) in enumerate(
-                    queued_orders[:visible_orders], start=first_number):
+                    queued_orders[self.queue_offset:self.queue_offset + capacity],
+                    start=first_number + self.queue_offset):
                 square = f"{chr(ord('a') + destination[1])}{8 - destination[0]}"
                 label = "Auto " if automatic else ""
-                self.draw_text(f"{index}. {label}{KIND_NAMES[piece.kind]} -> {square}",
-                               PANEL_X + 16, 645 + line * 22,
+                self.draw_text(f"{index}. {label}{KIND_NAMES[piece.kind]} -> {square}  [X]",
+                               PANEL_X + 16, QUEUE_FIRST_Y + line * QUEUE_ROW_HEIGHT,
                                (220, 229, 236), self.small_font)
                 line += 1
-            remaining = len(queued_orders) - visible_orders
-            if remaining > 0:
-                self.draw_text(f"... e mais {remaining}", PANEL_X + 16, 645 + line * 22,
-                               (160, 170, 185), self.small_font)
+            if len(queued_orders) > capacity:
+                self.draw_text("[<]", PANEL_X + 16, QUEUE_NAV_Y, WHITE, self.small_font)
+                self.draw_text(f"{self.queue_offset + 1}-{min(len(queued_orders), self.queue_offset + capacity)}"
+                               f" / {len(queued_orders)}",
+                               PANEL_X + 88, QUEUE_NAV_Y, (160, 170, 185), self.small_font)
+                self.draw_text("[>]", WIDTH - 78, QUEUE_NAV_Y, WHITE, self.small_font)
         if self.message_timer > 0:
             pygame.draw.rect(self.screen, (39, 46, 59),
                              (PANEL_X + 12, HEIGHT - 91, WIDTH - PANEL_X - 40, 42),
