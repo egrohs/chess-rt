@@ -1,6 +1,7 @@
 import math
 import random
 import sys
+from collections import deque
 
 import pygame
 
@@ -96,6 +97,7 @@ class Piece:
         self.has_moved = False
         self.landed_this_frame = False
         self.move_group = None
+        self.automatic_move = False
 
 
 class Projectile:
@@ -145,10 +147,10 @@ class Board:
                 return piece
         return None
 
-    def legal_moves(self, piece):
+    def legal_moves(self, piece, origin=None, capture_destination=None, allow_castling=True):
         if not piece.alive or piece.is_moving:
             return []
-        row, col = piece.row, piece.col
+        row, col = origin if origin is not None else (piece.row, piece.col)
         moves = []
 
         def append_if_clear(r, c):
@@ -168,7 +170,7 @@ class Board:
                 for step in range(1, limit + 1):
                     if not append_if_clear(row + dr * step, col + dc * step):
                         break
-            if piece.kind == "K" and not piece.has_moved and col == 4:
+            if allow_castling and piece.kind == "K" and not piece.has_moved and col == 4:
                 home_row = 7 if piece.side == "white" else 0
                 if row == home_row:
                     for rook_col, king_col, empty_cols in (
@@ -184,20 +186,23 @@ class Board:
         elif piece.kind == "P":
             direction = -1 if piece.side == "white" else 1
             one = row + direction
-            if in_bounds(one, col) and self.at(one, col) is None:
+            if in_bounds(one, col) and self.at(one, col, piece) is None:
                 moves.append((one, col))
                 two = row + direction * 2
-                if not piece.has_moved and in_bounds(two, col) and self.at(two, col) is None:
+                if (not piece.has_moved and (row, col) == (piece.row, piece.col)
+                        and in_bounds(two, col) and self.at(two, col, piece) is None):
                     moves.append((two, col))
             for dc in (-1, 1):
                 r, c = row + direction, col + dc
-                target = self.at(r, c) if in_bounds(r, c) else None
-                if target is not None and target.side != piece.side:
+                target = self.at(r, c, piece) if in_bounds(r, c) else None
+                if (in_bounds(r, c) and
+                        ((target is not None and target.side != piece.side)
+                         or (target is None and (r, c) == capture_destination))):
                     moves.append((r, c))
         return moves
 
-    def move_piece(self, piece, destination):
-        if destination not in self.legal_moves(piece):
+    def move_piece(self, piece, destination, capture_destination=None):
+        if destination not in self.legal_moves(piece, capture_destination=capture_destination):
             return False
         rook = self.castling_rook_for(piece, destination)
         if rook is not None:
@@ -212,6 +217,27 @@ class Board:
         piece.is_moving = True
         piece.has_moved = True
         return True
+
+    def capture_advance_step(self, piece, destination):
+        """Find a legal, currently unoccupied route to a defeated enemy's square."""
+        origin = (piece.row, piece.col)
+        if origin == destination or self.at(*destination, ignore=piece) is not None:
+            return None
+        queue = deque([(origin, None)])
+        visited = {origin}
+        while queue:
+            square, first_step = queue.popleft()
+            for step in self.legal_moves(piece, origin=square,
+                                         capture_destination=destination,
+                                         allow_castling=False):
+                if step in visited or self.at(*step, ignore=piece) is not None:
+                    continue
+                initial_step = first_step if first_step is not None else step
+                if step == destination:
+                    return initial_step
+                visited.add(step)
+                queue.append((step, initial_step))
+        return None
 
     def castling_rook_for(self, piece, destination):
         if piece.kind != "K" or destination[0] != piece.row or destination[1] not in (2, 6):
@@ -271,6 +297,7 @@ class Game:
         self.paused = True
         self.selected = None
         self.move_queue = []
+        self.black_move_queue = []
         self.projectiles = []
         self.particles = []
         self.ai_timer = random.uniform(1.5, 2.5)
@@ -341,24 +368,16 @@ class Game:
                 if distance_sq > collision_radius * collision_radius:
                     continue
 
-                if first.side == second.side:
-                    if (first.move_group is not None
-                            and first.move_group is second.move_group):
-                        continue
-                    blocker = first if first.is_moving else second
-                    if blocker.is_moving:
-                        # The piece yields to its ally and returns to its last committed square.
-                        blocker.x, blocker.y = cell_center(blocker.row, blocker.col)
-                        blocker.dest = None
-                        blocker.is_moving = False
+                if (first.side == second.side and first.move_group is not None
+                        and first.move_group is second.move_group):
                     continue
-                if first.is_moving and second.is_moving:
-                    self.remove_piece(first)
-                    self.remove_piece(second)
-                elif first.is_moving:
-                    self.remove_piece(second)
-                else:
-                    self.remove_piece(first)
+                # Collisions block movement instead of dealing damage or eliminating pieces.
+                for piece in (first, second):
+                    if piece.is_moving:
+                        piece.x, piece.y = cell_center(piece.row, piece.col)
+                        piece.dest = None
+                        piece.is_moving = False
+                        piece.automatic_move = False
 
     def update_pieces(self, dt):
         for piece in self.board.living():
@@ -385,6 +404,7 @@ class Game:
                 piece.row, piece.col = piece.dest
                 piece.dest = None
                 piece.is_moving = False
+                piece.automatic_move = False
             piece.landed_this_frame = False
         groups = {id(piece.move_group): piece.move_group for piece in self.board.living()
                   if piece.move_group is not None}
@@ -425,14 +445,24 @@ class Game:
                     self.particles.append(Particle(target.x, target.y, GOLD))
                 projectile.alive = False
                 if target.hp <= 0:
+                    row = max(0, min(BOARD_SIZE - 1, int((target.y - BOARD_Y) // CELL)))
+                    col = max(0, min(BOARD_SIZE - 1, int((target.x - BOARD_X) // CELL)))
                     self.remove_piece(target)
+                    shooter = projectile.owner
+                    if shooter.alive and self.winner is None:
+                        queue = self.move_queue if shooter.side == "white" else self.black_move_queue
+                        queue.append((shooter, (row, col), True))
+                        if shooter.side == "white":
+                            self.set_message("Abate: avanco automatico adicionado a fila.")
             elif distance:
                 projectile.x += dx / distance * travel
                 projectile.y += dy / distance * travel
         self.projectiles = [shot for shot in self.projectiles if shot.alive]
 
     def ai_turn(self):
-        black_pieces = [p for p in self.board.living() if p.side == "black" and not p.is_moving]
+        pending = {piece for piece, _, _ in self.black_move_queue}
+        black_pieces = [p for p in self.board.living()
+                        if p.side == "black" and not p.is_moving and p not in pending]
         white_pieces = [p for p in self.board.living() if p.side == "white"]
         if not black_pieces or not white_pieces:
             return
@@ -441,21 +471,18 @@ class Game:
             for destination in self.board.legal_moves(piece):
                 row, col = destination
                 target = self.board.at(row, col)
-                if target is not None and target.side == "white":
-                    score = 100 + target.max_hp / 10
-                    if not target.is_moving:
-                        score += 12
-                else:
-                    x, y = cell_center(row, col)
-                    closest = min(math.hypot(enemy.x - x, enemy.y - y) for enemy in white_pieces)
-                    old_distance = min(math.hypot(enemy.x - piece.x, enemy.y - piece.y)
-                                       for enemy in white_pieces)
-                    score = max(-20, min(20, (old_distance - closest) / 18))
-                    if piece.hp < piece.max_hp * 0.35:
-                        score -= 4
-                    for enemy in white_pieces:
-                        if self.can_shoot_from(piece, destination, enemy):
-                            score += 24
+                if target is not None:
+                    continue
+                x, y = cell_center(row, col)
+                closest = min(math.hypot(enemy.x - x, enemy.y - y) for enemy in white_pieces)
+                old_distance = min(math.hypot(enemy.x - piece.x, enemy.y - piece.y)
+                                   for enemy in white_pieces)
+                score = max(-20, min(20, (old_distance - closest) / 18))
+                if piece.hp < piece.max_hp * 0.35:
+                    score -= 4
+                for enemy in white_pieces:
+                    if self.can_shoot_from(piece, destination, enemy):
+                        score += 24
                 score += random.uniform(-4, 4)
                 candidates.append((score, piece, destination))
         if candidates:
@@ -508,6 +535,7 @@ class Game:
         self.elapsed += dt
         self.update_pieces(dt)
         self.start_next_queued_move()
+        self.start_black_capture_moves()
         self.fire_weapons()
         self.update_projectiles(dt)
         self.ai_timer -= dt
@@ -534,7 +562,7 @@ class Game:
                 self.set_message(f"{KIND_NAMES[clicked.kind]} selecionado.")
                 return
             if moving or self.move_queue or not legal_now:
-                self.move_queue.append((piece, destination))
+                self.move_queue.append((piece, destination, False))
                 status = "Ordem aguardando ficar legal" if not legal_now else "Ordem adicionada a fila"
                 self.set_message(f"{status} ({len(self.move_queue)}).")
                 self.selected = None
@@ -555,12 +583,21 @@ class Game:
         if any(piece.side == "white" and piece.is_moving for piece in self.board.living()):
             return
         while self.move_queue:
-            piece, destination = self.move_queue[0]
+            piece, destination, automatic = self.move_queue[0]
             if not piece.alive:
                 self.move_queue.pop(0)
                 self.set_message("Ordem descartada: peca foi destruida.")
                 continue
             if piece.is_moving:
+                return
+            if automatic:
+                if (piece.row, piece.col) == destination:
+                    self.move_queue.pop(0)
+                    continue
+                step = self.board.capture_advance_step(piece, destination)
+                if step is not None and self.board.move_piece(
+                        piece, step, capture_destination=destination):
+                    piece.automatic_move = True
                 return
             if destination not in self.board.legal_moves(piece):
                 return
@@ -568,6 +605,26 @@ class Game:
             if self.board.move_piece(piece, destination):
                 self.set_message(f"Executando ordem: {KIND_NAMES[piece.kind]}.")
                 return
+
+    def start_black_capture_moves(self):
+        processed = set()
+        for order in self.black_move_queue[:]:
+            piece, destination, _ = order
+            if not piece.alive:
+                self.black_move_queue.remove(order)
+                continue
+            if piece in processed:
+                continue
+            processed.add(piece)
+            if piece.is_moving:
+                continue
+            if (piece.row, piece.col) == destination:
+                self.black_move_queue.remove(order)
+                continue
+            step = self.board.capture_advance_step(piece, destination)
+            if step is not None and self.board.move_piece(
+                    piece, step, capture_destination=destination):
+                piece.automatic_move = True
 
     def handle_events(self):
         for event in pygame.event.get():
@@ -643,17 +700,18 @@ class Game:
 
     def draw_move_queue(self):
         active = self.active_white_move()
+        queued_orders = self.visible_move_queue(active)
         next_number = 1
         if active is not None:
             piece = active
             start = (piece.x, piece.y)
-            end = cell_center(*piece.dest)
-            self.draw_dashed_line(start, end, (84, 220, 232), 3)
-            self.draw_order_marker(end, 1)
+            self.draw_dashed_line(start, cell_center(*piece.dest), (84, 220, 232), 3)
+            self.draw_order_marker(cell_center(*self.active_order_destination(active)), 1)
             next_number = 2
 
-        projected_positions = {}
-        for index, (piece, destination) in enumerate(self.move_queue, start=next_number):
+        projected_positions = ({active: self.active_order_destination(active)}
+                               if active is not None else {})
+        for index, (piece, destination, _) in enumerate(queued_orders, start=next_number):
             if piece not in projected_positions:
                 projected_positions[piece] = (piece.row, piece.col)
             origin = projected_positions[piece]
@@ -662,6 +720,18 @@ class Game:
             self.draw_dashed_line(start, end, (84, 220, 232), 3)
             self.draw_order_marker(end, index)
             projected_positions[piece] = destination
+
+    def visible_move_queue(self, active):
+        if (active is not None and active.automatic_move and self.move_queue
+                and self.move_queue[0][0] is active and self.move_queue[0][2]):
+            return self.move_queue[1:]
+        return self.move_queue
+
+    def active_order_destination(self, active):
+        if (active.automatic_move and self.move_queue
+                and self.move_queue[0][0] is active and self.move_queue[0][2]):
+            return self.move_queue[0][1]
+        return active.dest
 
     def active_white_move(self):
         moving = [piece for piece in self.board.living()
@@ -700,7 +770,7 @@ class Game:
         self.draw_text(state, PANEL_X + 16, 44, state_color, self.font)
         pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 76), (WIDTH - 28, 76), 1)
         self.draw_text("XADREZ TATICO", PANEL_X + 16, 94, WHITE, self.font)
-        self.draw_text("RTwP  /  combate cinetico", PANEL_X + 16, 121,
+        self.draw_text("RTwP  /  combate a distancia", PANEL_X + 16, 121,
                        (166, 177, 194), self.small_font)
         self.draw_text(f"Tempo: {int(self.elapsed // 60):02}:{int(self.elapsed % 60):02}",
                        PANEL_X + 16, 158, WHITE, self.font)
@@ -708,7 +778,8 @@ class Game:
         black_count = sum(p.side == "black" for p in self.board.living())
         self.draw_text(f"Brancas: {white_count}", PANEL_X + 16, 194, (244, 241, 230))
         self.draw_text(f"Pretas:   {black_count}", PANEL_X + 16, 220, (190, 199, 215))
-        self.draw_text(f"Ordens na fila: {len(self.move_queue)}", PANEL_X + 16, 243,
+        waiting_count = len(self.visible_move_queue(self.active_white_move()))
+        self.draw_text(f"Ordens na fila: {waiting_count}", PANEL_X + 16, 243,
                        (205, 211, 221), self.small_font)
         pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 254), (WIDTH - 28, 254), 1)
         self.draw_text("CONTROLES", PANEL_X + 16, 272, GOLD, self.small_font)
@@ -727,9 +798,9 @@ class Game:
                        (205, 211, 221), self.small_font)
         self.draw_text("Recarga: barra azul", PANEL_X + 16, 473,
                        (205, 211, 221), self.small_font)
-        self.draw_text("Impacto direto elimina ao colidir.", PANEL_X + 16, 508,
+        self.draw_text("Colisoes bloqueiam movimentos.", PANEL_X + 16, 508,
                        (205, 211, 221), self.small_font)
-        self.draw_text("Projeteis causam dano a distancia.", PANEL_X + 16, 531,
+        self.draw_text("Abates geram avanco automatico.", PANEL_X + 16, 531,
                        (205, 211, 221), self.small_font)
         if self.selected is not None:
             piece = self.selected
@@ -742,27 +813,29 @@ class Game:
         self.draw_text("ORDEM DOS MOVIMENTOS", PANEL_X + 16, 622, (84, 220, 232),
                        self.small_font)
         active_move = self.active_white_move()
-        if active_move is None and not self.move_queue:
+        queued_orders = self.visible_move_queue(active_move)
+        if active_move is None and not queued_orders:
             self.draw_text("Nenhuma ordem aguardando.", PANEL_X + 16, 645,
                            (160, 170, 185), self.small_font)
         else:
             line = 0
             if active_move is not None:
-                row, col = active_move.dest
+                row, col = self.active_order_destination(active_move)
                 square = f"{chr(ord('a') + col)}{8 - row}"
                 self.draw_text(f"1. Em curso: {KIND_NAMES[active_move.kind]} -> {square}",
                                PANEL_X + 16, 645, (84, 220, 232), self.small_font)
                 line = 1
             visible_orders = max(0, 6 - line)
             first_number = 2 if active_move is not None else 1
-            for index, (piece, destination) in enumerate(
-                    self.move_queue[:visible_orders], start=first_number):
+            for index, (piece, destination, automatic) in enumerate(
+                    queued_orders[:visible_orders], start=first_number):
                 square = f"{chr(ord('a') + destination[1])}{8 - destination[0]}"
-                self.draw_text(f"{index}. {KIND_NAMES[piece.kind]} -> {square}",
+                label = "Auto " if automatic else ""
+                self.draw_text(f"{index}. {label}{KIND_NAMES[piece.kind]} -> {square}",
                                PANEL_X + 16, 645 + line * 22,
                                (220, 229, 236), self.small_font)
                 line += 1
-            remaining = len(self.move_queue) - visible_orders
+            remaining = len(queued_orders) - visible_orders
             if remaining > 0:
                 self.draw_text(f"... e mais {remaining}", PANEL_X + 16, 645 + line * 22,
                                (160, 170, 185), self.small_font)
