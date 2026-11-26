@@ -73,6 +73,7 @@ PIECE_STATS = {
     "N": (100, 13, 490, 0.85),
     "P": (65, 9, 400, 1.25),
 }
+PIECE_VALUES = {"K": 9, "Q": 9, "R": 5, "B": 3, "N": 3, "P": 1}
 DIRECTIONS = {
     "R": ((1, 0), (-1, 0), (0, 1), (0, -1)),
     "B": ((1, 1), (1, -1), (-1, 1), (-1, -1)),
@@ -344,8 +345,8 @@ class Board:
             return None
         return rook
 
-    def shot_targets(self, shooter):
-        """Return enemies in legal attack lines; sliders stop at the first blocker."""
+    def attack_line_pieces(self, shooter):
+        """Return pieces on attack squares; sliders stop at the first blocker."""
         if not shooter.alive:
             return []
         row = int((shooter.y - BOARD_Y) // CELL)
@@ -357,7 +358,7 @@ class Board:
             square = (int((piece.y - BOARD_Y) // CELL),
                       int((piece.x - BOARD_X) // CELL))
             occupied.setdefault(square, []).append(piece)
-        enemies = []
+        targets = []
         if shooter.kind in DIRECTIONS:
             limit = 1 if shooter.kind == "K" else BOARD_SIZE
             for dr, dc in DIRECTIONS[shooter.kind]:
@@ -367,18 +368,26 @@ class Board:
                         break
                     occupants = occupied.get((r, c), [])
                     if occupants:
-                        enemies.extend(piece for piece in occupants if piece.side != shooter.side)
+                        targets.extend(occupants)
                         break
         elif shooter.kind == "N":
             for dr, dc in KNIGHT_STEPS:
-                enemies.extend(piece for piece in occupied.get((row + dr, col + dc), [])
-                               if piece.side != shooter.side)
+                targets.extend(occupied.get((row + dr, col + dc), []))
         elif shooter.kind == "P":
             direction = -1 if shooter.side == "white" else 1
             for dc in (-1, 1):
-                enemies.extend(piece for piece in occupied.get((row + direction, col + dc), [])
-                               if piece.side != shooter.side)
-        return enemies
+                targets.extend(occupied.get((row + direction, col + dc), []))
+        return targets
+
+    def shot_targets(self, shooter):
+        return [piece for piece in self.attack_line_pieces(shooter) if piece.side != shooter.side]
+
+    def defenders(self, target):
+        if not target.alive or target.is_airborne_knight():
+            return []
+        return [piece for piece in self.living()
+                if piece is not target and piece.side == target.side
+                and not piece.is_moving and target in self.attack_line_pieces(piece)]
 
 
 class Game:
@@ -818,7 +827,11 @@ class Game:
                     projectile.y += dy / distance * step
                 continue
             if distance <= max(travel, target.radius + 3):
-                target.hp -= projectile.damage
+                armor = len(self.board.defenders(target))
+                damage = projectile.damage
+                if PIECE_VALUES[projectile.owner_kind] >= PIECE_VALUES[target.kind]:
+                    damage = max(0, damage - armor)
+                target.hp -= damage
                 target.flash = 0.16
                 for _ in range(5):
                     self.particles.append(Particle(target.x, target.y, GOLD))
@@ -832,7 +845,7 @@ class Game:
                     shooter = projectile.owner
                     if shooter.alive and self.winner is None:
                         self.enqueue_capture_advance(shooter, (row, col))
-                elif target.kind == "K":
+                elif target.kind == "K" and damage > 0:
                     self.alert_king_damage(target)
                     break
             elif distance:
@@ -1337,6 +1350,9 @@ class Game:
             for enemy in self.board.shot_targets(self.selected):
                 pygame.draw.line(self.screen, (245, 108, 87), (self.selected.x, self.selected.y),
                                  (enemy.x, enemy.y), 2)
+            for defender in self.board.defenders(self.selected):
+                pygame.draw.line(self.screen, BLUE, (defender.x, defender.y),
+                                 (self.selected.x, self.selected.y), 3)
         pygame.draw.rect(self.screen, (185, 190, 196),
                          (BOARD_X, BOARD_Y, BOARD_PIXELS, BOARD_PIXELS), 2)
         for i in range(8):
@@ -1476,8 +1492,10 @@ class Game:
             self.draw_text(KIND_NAMES[kind], x + 12, y, (205, 211, 221), self.small_font)
         if self.selected is not None:
             piece = self.selected
-            self.draw_text(f"Selecionada: {KIND_NAMES[piece.kind]}  |  HP {int(piece.hp)}/{piece.max_hp}",
-                           PANEL_X + 16, 176, GOLD, self.small_font)
+            self.draw_fitted_text(
+                f"{KIND_NAMES[piece.kind]}  HP {int(piece.hp)}/{piece.max_hp}"
+                f"  ARM {len(self.board.defenders(piece))}  Valor {PIECE_VALUES[piece.kind]}",
+                PANEL_X + 16, 176, WIDTH - PANEL_X - 32, GOLD, self.small_font)
         else:
             self.draw_text("Selecione uma peca branca.", PANEL_X + 16, 176,
                            (160, 170, 185), self.small_font)

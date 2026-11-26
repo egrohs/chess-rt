@@ -107,6 +107,21 @@ Os projéteis e seus rastros têm cores conforme o tipo da peça que disparou, i
 
 Nas linhas de torre, bispo e rainha, a primeira peça encontrada bloqueia a linha: se for inimiga, pode ser alvo; se for aliada, impede o disparo naquela direção. O projétil segue seu alvo depois de disparado. Ao atingir, reduz o HP pelo dano da peça atacante. Se o alvo for destruído antes do impacto, o projétil desaparece.
 
+### Defesa e armadura
+
+Uma peça parada defende cada aliada situada em uma de suas casas de ataque, seguindo as mesmas regras de linha de visão e bloqueio dos tiros. Peões defendem somente nas diagonais frontais; cavalos ignoram obstáculos. Peças em movimento não defendem, assim como não atiram; um cavalo durante o salto não pode ser defendido nem bloquear linhas. As casas são determinadas pelas posições físicas atuais, e a defesa é recalculada no instante do impacto.
+
+Cada defensor concede **1 ponto de armadura**, que reduz em 1 o dano de **cada** projétil recebido, até um mínimo de zero. A armadura não é consumida. Entretanto, quando o valor do atacante é menor que o do alvo, o projétil ignora toda a armadura. O valor do atacante é fixado no disparo, mesmo se ele for promovido ou destruído antes do impacto; o valor do alvo é o de seu tipo no momento do impacto.
+
+| Peça | Valor |
+|---|---:|
+| Peão | 1 |
+| Cavalo ou bispo | 3 |
+| Torre | 5 |
+| Rainha ou rei | 9 |
+
+Ao selecionar uma peça, o painel mostra seu valor e sua armadura, e linhas azuis mostram seus defensores. Por exemplo, uma torre causando 14 de dano contra uma peça de valor 5 ou menor com 3 defensores causa 11; contra uma rainha ou rei, causa 14, pois seu valor é menor. Um impacto que cause zero de dano não ativa a pausa de rei atingido.
+
 | Peça | HP | Dano por projétil | Velocidade do projétil (pixels/s) | Recarga (s) |
 |---|---:|---:|---:|---:|
 | Rei | 150 | 18 | 370 | 1,15 |

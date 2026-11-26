@@ -706,6 +706,110 @@ class BoardRulesTests(unittest.TestCase):
 
 
 class CombatTests(GameTestCase):
+    def test_defenders_follow_attack_geometry_and_line_of_sight(self):
+        target = self.add("Q", "white", 4, 4)
+        rook = self.add("R", "white", 4, 0)
+        bishop = self.add("B", "white", 1, 1)
+        knight = self.add("N", "white", 2, 3)
+        pawn = self.add("P", "white", 5, 5)
+        king = self.add("K", "white", 3, 4)
+        self.add("P", "white", 3, 3)
+        self.assertCountEqual(self.game.board.defenders(target), [rook, knight, pawn, king])
+        self.game.board.at(3, 3).alive = False
+        self.assertIn(bishop, self.game.board.defenders(target))
+        self.game.board.at(3, 4).is_moving = True
+        self.assertNotIn(king, self.game.board.defenders(target))
+
+    def test_defender_pawns_use_side_direction_and_physical_positions(self):
+        for side, row in (("white", 5), ("black", 3)):
+            with self.subTest(side=side):
+                self.game.board.pieces = []
+                target = self.add("R", side, 4, 4)
+                pawn = self.add("P", side, row, 3)
+                wrong = self.add("P", side, 8 - row, 5)
+                self.assertEqual(self.game.board.defenders(target), [pawn])
+                pawn.x, pawn.y = cell_center(row, 2)
+                self.assertNotIn(pawn, self.game.board.defenders(target))
+                self.assertNotIn(wrong, self.game.board.defenders(target))
+
+    def test_armor_impact_and_lower_value_bypass(self):
+        for attacker, target_kind, expected_damage in (
+                ("R", "R", 12), ("R", "Q", 14),
+                ("N", "B", 11), ("P", "K", 9)):
+            with self.subTest(attacker=attacker, target=target_kind):
+                self.game.board.pieces = []
+                self.game.projectiles = []
+                self.game.king_alert = None
+                self.game.paused = False
+                shooter = self.add(attacker, "black", 0, 0)
+                target = self.add(target_kind, "white", 4, 4)
+                self.add("R", "white", 4, 2)
+                self.add("B", "white", 2, 2)
+                self.assertEqual(len(self.game.board.defenders(target)), 2)
+                shot = Projectile(shooter, target)
+                shot.x, shot.y = target.x, target.y
+                self.game.projectiles = [shot]
+                self.game.update_projectiles(.01)
+                self.assertEqual(target.hp, target.max_hp - expected_damage)
+
+    def test_defenses_are_evaluated_at_impact_and_projectile_keeps_firing_value(self):
+        shooter = self.add("P", "black", 6, 0)
+        target = self.add("R", "white", 4, 4)
+        defender = self.add("R", "white", 4, 2)
+        shot = Projectile(shooter, target)
+        shooter.row = 7
+        self.game.promote_pawn(shooter, "Q")
+        shot.x, shot.y = target.x, target.y
+        self.game.projectiles = [shot]
+        self.game.update_projectiles(.01)
+        self.assertEqual(target.hp, target.max_hp - PIECE_STATS["P"][1])
+        shot = Projectile(shooter, target)
+        defender.alive = False
+        shot.x, shot.y = target.x, target.y
+        self.game.projectiles = [shot]
+        before = target.hp
+        self.game.update_projectiles(.01)
+        self.assertEqual(target.hp, before - shooter.damage)
+
+    def test_zero_damage_does_not_trigger_king_alert(self):
+        king = self.add("K", "white", 4, 4)
+        self.add("R", "white", 4, 2)
+        shooter = self.add("Q", "black", 0, 0)
+        shot = Projectile(shooter, king)
+        shot.damage = 1
+        shot.x, shot.y = king.x, king.y
+        self.game.projectiles = [shot]
+        self.game.update_projectiles(.01)
+        self.assertEqual(king.hp, king.max_hp)
+        self.assertFalse(self.game.paused)
+        self.assertIsNone(self.game.king_alert)
+
+    def test_knight_in_flight_cannot_be_defended_or_block_defense(self):
+        target = self.add("R", "white", 4, 4)
+        defender = self.add("R", "white", 4, 0)
+        knight = self.add("N", "white", 4, 2)
+        self.assertNotIn(defender, self.game.board.defenders(target))
+        self.assertTrue(self.game.board.move_piece(knight, (2, 3)))
+        self.game.update_pieces(.1)
+        self.assertIn(defender, self.game.board.defenders(target))
+        self.assertEqual(self.game.board.defenders(knight), [])
+
+    def test_selected_piece_shows_armor_and_defender_line(self):
+        target = self.add("R", "white", 4, 4)
+        defender = self.add("R", "white", 4, 2)
+        self.game.selected = target
+        texts = []
+        with patch.object(self.game, "draw_fitted_text",
+                          side_effect=lambda text, *args: texts.append(text)):
+            self.game.draw_panel()
+        self.assertTrue(any("ARM 1" in text and "Valor 5" in text for text in texts))
+        with patch("pygame.draw.line") as lines:
+            self.game.draw_board()
+        self.assertTrue(any(call.args[1] == (76, 169, 255)
+                            and call.args[2] == (defender.x, defender.y)
+                            and call.args[3] == (target.x, target.y)
+                            for call in lines.call_args_list))
+
     def test_capture_and_king_destruction_sounds(self):
         shooter = self.add("R", "white", 4, 0)
         target = self.add("P", "black", 4, 2)

@@ -15,6 +15,8 @@ O jogo está inteiramente no arquivo `chess_rt.py`. Para jogar, selecione uma pe
 
 Quando um rei sofre dano, o jogo pausa e limpa as ordens pendentes do lado atingido. Prepare a fuga do rei ou libere uma casa, se ele estiver cercado; a IA prepara a resposta das pretas. Pressione **Espaço** para continuar. Os detalhes e exceções estão no manual.
 
+Peças aliadas paradas em posição de ataque concedem armadura; ataques de peças de valor menor ignoram essa proteção. Selecione uma peça para ver sua armadura e seus defensores em azul.
+
 Quando um peão branco chega à última fileira, escolha sua promoção no menu; a partida retoma após a escolha. A IA promove seus peões a rainha.
 
 | Controle | Ação |
@@ -69,10 +71,9 @@ Fantasy
 Combat?
 
 ## TODO
-As peças devem ter valores entre 1 e 9 conforme no chess. Peças defendidas por outras ganham 1 de armor (por defesa), absorvendo 1 de dano por armor...
-porem se o atacante tiver um valor menor que o alvo, ele causa dano normal ignorando o armor...
 
-Como tratar o promoção, enpassant, e o mate??? hoje não trata, e roque tb não avalia xeque.
+
+Como tratar o enpassant, e o mate??? hoje não trata, e roque tb não avalia xeque.
 
 Map editor com fen import.
 
@@ -88,12 +89,10 @@ multiplayer.
 
 Balanceamento: iniciar com mesmo Hp, move e short speed igual pra todas peças.
 
-Oq daria pra melhorar nas regras desse jogo?
-Eu priorizaria melhorias que aumentem as decisões táticas sem tornar o jogo difícil de acompanhar:
-1. Evitar impasses na disputa por casas. Hoje a primeira peça reserva o destino, mas a outra pode esperar indefinidamente depois que a casa é ocupada. Uma regra de recuo ou desvio após alguns segundos daria mais fluidez.
-2. Revisar o avanço automático após abate. A prioridade torna o último golpe recompensador, mas pode levar uma peça para uma posição perigosa e invalidar ordens planejadas. Poder cancelar esse avanço — como já é possível na fila — é importante; uma opção para desativá-lo por peça também daria mais controle.
-3. Diferenciar melhor os papéis das peças. Por exemplo, torres poderiam ter mais alcance e recarga lenta; cavalos, mobilidade e dano de emboscada; peões, menos dano individual, mas eficiência em conjunto. Isso tornaria a escolha da peça tão importante quanto a posição.
-4. Dar uma chance de reação ao rei. Como não há xeque, ele pode receber dano sem o aviso típico do xadrez. Um alerta visual e sonoro opcional quando estiver sob ataque ajudaria sem interromper o tempo real.
-5. Definir promoção de peão. Ao chegar à última fileira, o peão poderia virar rainha automaticamente ou permitir escolha durante a pausa. Isso adicionaria um objetivo estratégico claro.
-
-Eu começaria pelo impasse entre peças e pelo alerta ao rei: melhoram a leitura e o ritmo sem mudar profundamente o combate.
+1. Evitar impasses na disputa por casas. Hoje a primeira peça reserva o destino, mas a outra pode esperar indefinidamente depois que a casa é ocupada. 
+Uma regra de recuo ou desvio após alguns segundos daria mais fluidez.
+2. Revisar o avanço automático após abate. A prioridade torna o último golpe recompensador, mas pode levar uma peça para uma posição perigosa e 
+invalidar ordens planejadas. Poder cancelar esse avanço — como já é possível na fila — é importante; uma opção para desativá-lo por peça também daria 
+mais controle.
+3. Diferenciar melhor os papéis das peças. Por exemplo, torres poderiam ter mais alcance e recarga lenta; cavalos, mobilidade e dano de emboscada;
+peões, menos dano individual, mas eficiência em conjunto. Isso tornaria a escolha da peça tão importante quanto a posição.
