@@ -270,6 +270,7 @@ class Game:
         self.board = Board()
         self.paused = True
         self.selected = None
+        self.move_queue = []
         self.projectiles = []
         self.particles = []
         self.ai_timer = random.uniform(1.5, 2.5)
@@ -506,6 +507,7 @@ class Game:
             return
         self.elapsed += dt
         self.update_pieces(dt)
+        self.start_next_queued_move()
         self.fire_weapons()
         self.update_projectiles(dt)
         self.ai_timer -= dt
@@ -522,8 +524,15 @@ class Game:
             return
         clicked = self.board.at(row, col)
         if self.selected is not None and (row, col) in self.board.legal_moves(self.selected):
-            if self.board.move_piece(self.selected, (row, col)):
-                self.set_message(f"{KIND_NAMES[self.selected.kind]} em movimento.")
+            piece = self.selected
+            destination = (row, col)
+            if any(p.side == "white" and p.is_moving for p in self.board.living()):
+                self.move_queue.append((piece, destination))
+                self.set_message(f"Ordem adicionada a fila ({len(self.move_queue)}).")
+                self.selected = None
+                return
+            if self.board.move_piece(piece, destination):
+                self.set_message(f"{KIND_NAMES[piece.kind]} em movimento.")
                 self.selected = None
                 return
         if clicked is not None and clicked.side == "white" and not clicked.is_moving:
@@ -531,6 +540,18 @@ class Game:
             self.set_message(f"{KIND_NAMES[clicked.kind]} selecionado.")
         else:
             self.selected = None
+
+    def start_next_queued_move(self):
+        if not self.move_queue:
+            return
+        if any(piece.side == "white" and piece.is_moving for piece in self.board.living()):
+            return
+        while self.move_queue:
+            piece, destination = self.move_queue.pop(0)
+            if piece.alive and not piece.is_moving and self.board.move_piece(piece, destination):
+                self.set_message(f"Executando ordem: {KIND_NAMES[piece.kind]}.")
+                return
+            self.set_message("Ordem descartada: movimento nao e mais valido.")
 
     def handle_events(self):
         for event in pygame.event.get():
@@ -604,6 +625,45 @@ class Game:
             tx, ty = cell_center(*piece.dest)
             self.draw_dashed_line((x, y), (tx, ty), (255, 255, 255), 2)
 
+    def draw_move_queue(self):
+        active = self.active_white_move()
+        next_number = 1
+        if active is not None:
+            piece = active
+            start = (piece.x, piece.y)
+            end = cell_center(*piece.dest)
+            self.draw_dashed_line(start, end, (84, 220, 232), 3)
+            self.draw_order_marker(end, 1)
+            next_number = 2
+
+        projected_positions = {}
+        for index, (piece, destination) in enumerate(self.move_queue, start=next_number):
+            if piece not in projected_positions:
+                projected_positions[piece] = (piece.row, piece.col)
+            origin = projected_positions[piece]
+            start = cell_center(*origin)
+            end = cell_center(*destination)
+            self.draw_dashed_line(start, end, (84, 220, 232), 3)
+            self.draw_order_marker(end, index)
+            projected_positions[piece] = destination
+
+    def active_white_move(self):
+        moving = [piece for piece in self.board.living()
+                  if piece.side == "white" and piece.is_moving and piece.dest is not None]
+        if not moving:
+            return None
+        for piece in moving:
+            if piece.kind == "K":
+                return piece
+        return moving[0]
+
+    def draw_order_marker(self, destination, number):
+        marker = (destination[0] + 30, destination[1] - 30)
+        pygame.draw.circle(self.screen, (22, 39, 51), marker, 15)
+        pygame.draw.circle(self.screen, (84, 220, 232), marker, 15, 2)
+        label = self.small_font.render(str(number), True, WHITE)
+        self.screen.blit(label, label.get_rect(center=marker))
+
     def draw_dashed_line(self, start, end, color, width=1):
         dx, dy = end[0] - start[0], end[1] - start[1]
         length = math.hypot(dx, dy)
@@ -632,6 +692,8 @@ class Game:
         black_count = sum(p.side == "black" for p in self.board.living())
         self.draw_text(f"Brancas: {white_count}", PANEL_X + 16, 194, (244, 241, 230))
         self.draw_text(f"Pretas:   {black_count}", PANEL_X + 16, 220, (190, 199, 215))
+        self.draw_text(f"Ordens na fila: {len(self.move_queue)}", PANEL_X + 16, 243,
+                       (205, 211, 221), self.small_font)
         pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 254), (WIDTH - 28, 254), 1)
         self.draw_text("CONTROLES", PANEL_X + 16, 272, GOLD, self.small_font)
         controls = [
@@ -655,12 +717,39 @@ class Game:
                        (205, 211, 221), self.small_font)
         if self.selected is not None:
             piece = self.selected
-            pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 570),
-                             (WIDTH - 28, 570), 1)
-            self.draw_text("PECA SELECIONADA", PANEL_X + 16, 586, GOLD, self.small_font)
-            self.draw_text(f"{KIND_NAMES[piece.kind]} branca", PANEL_X + 16, 610)
-            self.draw_text(f"HP {int(piece.hp)} / {piece.max_hp}", PANEL_X + 16, 638,
+            self.draw_text(f"Selecionada: {KIND_NAMES[piece.kind]} branca",
+                           PANEL_X + 16, 556, GOLD, self.small_font)
+            self.draw_text(f"HP {int(piece.hp)} / {piece.max_hp}", PANEL_X + 16, 576,
                            (205, 211, 221), self.small_font)
+        pygame.draw.line(self.screen, (67, 75, 91), (PANEL_X + 16, 610),
+                         (WIDTH - 28, 610), 1)
+        self.draw_text("ORDEM DOS MOVIMENTOS", PANEL_X + 16, 622, (84, 220, 232),
+                       self.small_font)
+        active_move = self.active_white_move()
+        if active_move is None and not self.move_queue:
+            self.draw_text("Nenhuma ordem aguardando.", PANEL_X + 16, 645,
+                           (160, 170, 185), self.small_font)
+        else:
+            line = 0
+            if active_move is not None:
+                row, col = active_move.dest
+                square = f"{chr(ord('a') + col)}{8 - row}"
+                self.draw_text(f"1. Em curso: {KIND_NAMES[active_move.kind]} -> {square}",
+                               PANEL_X + 16, 645, (84, 220, 232), self.small_font)
+                line = 1
+            visible_orders = max(0, 6 - line)
+            first_number = 2 if active_move is not None else 1
+            for index, (piece, destination) in enumerate(
+                    self.move_queue[:visible_orders], start=first_number):
+                square = f"{chr(ord('a') + destination[1])}{8 - destination[0]}"
+                self.draw_text(f"{index}. {KIND_NAMES[piece.kind]} -> {square}",
+                               PANEL_X + 16, 645 + line * 22,
+                               (220, 229, 236), self.small_font)
+                line += 1
+            remaining = len(self.move_queue) - visible_orders
+            if remaining > 0:
+                self.draw_text(f"... e mais {remaining}", PANEL_X + 16, 645 + line * 22,
+                               (160, 170, 185), self.small_font)
         if self.message_timer > 0:
             pygame.draw.rect(self.screen, (39, 46, 59),
                              (PANEL_X + 12, HEIGHT - 91, WIDTH - PANEL_X - 40, 42),
@@ -698,6 +787,7 @@ class Game:
         self.draw_board()
         for piece in self.board.living():
             self.draw_piece(piece)
+        self.draw_move_queue()
         self.draw_effects()
         self.draw_panel()
         self.draw_overlay()
