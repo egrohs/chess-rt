@@ -1,0 +1,88 @@
+# Manual de regras
+
+## Objetivo e ritmo da partida
+
+O jogador controla as **brancas**; o computador controla as **pretas**. Cada lado começa com as 16 peças nas posições tradicionais, em um tabuleiro de 8 × 8 casas. Destrua o rei preto para vencer; se o rei branco for destruído, a partida termina em derrota.
+
+A partida começa **pausada**. Pressione **Espaço** para alternar entre pausa tática e tempo real. Na pausa você pode selecionar peças e preparar ordens; movimentos, projéteis, recargas e decisões da IA não avançam. Não há turnos alternados entre os dois lados: quando o jogo está em execução, brancas e pretas podem agir ao mesmo tempo.
+
+## Comandos e interface
+
+| Controle | Ação |
+|---|---|
+| Clique esquerdo numa peça branca parada | Seleciona a peça |
+| Clique esquerdo numa casa | Define o destino da peça selecionada |
+| Clique esquerdo em outra peça branca | Troca a seleção |
+| Clique direito | Desseleciona |
+| Espaço | Pausa ou retoma a partida |
+| R | Reinicia, inclusive após vitória ou derrota |
+| Esc | Sai do jogo |
+
+As peças são identificadas por letras: **K** rei, **Q** rainha, **R** torre, **B** bispo, **N** cavalo e **P** peão. Ao selecionar uma peça, as casas atualmente legais ficam destacadas e linhas vermelhas indicam inimigos em suas linhas de tiro. A barra de cor sob cada peça mostra seu HP; a barra azul mostra a recarga do disparo. O painel indica o estado da partida, o tempo, a quantidade de peças e a ordem dos movimentos.
+
+## Movimento e fila
+
+As peças percorrem o tabuleiro continuamente até o centro da casa de destino. Uma linha tracejada mostra o trajeto em andamento. Na pausa, o movimento fica preparado e começa a avançar ao retomar a partida.
+
+Os movimentos são baseados no xadrez:
+
+| Peça | Movimento |
+|---|---|
+| Torre | Qualquer distância na horizontal ou vertical |
+| Bispo | Qualquer distância na diagonal |
+| Rainha | Qualquer distância na horizontal, vertical ou diagonal |
+| Cavalo | Em L: duas casas numa direção e uma na perpendicular; salta sobre peças no trajeto |
+| Rei | Uma casa em qualquer direção, além do roque |
+| Peão | Uma casa para a frente vazia; no primeiro movimento, pode avançar duas casas vazias. Pode indicar a diagonal frontal ocupada por um inimigo |
+
+Torre, bispo e rainha não podem iniciar um movimento atravessando outra peça. Uma casa ocupada por uma peça adversária pode ser indicada como destino conforme o padrão de captura da peça, mas a colisão **não captura nem causa dano**: ela bloqueia o movimento.
+
+### Ordens das brancas
+
+Apenas um movimento branco é executado por vez, exceto rei e torre durante um roque. Enquanto uma peça se move, você pode selecionar outra peça parada e adicionar um destino à fila. O movimento em curso aparece com o número **1**, e as ordens seguintes são numeradas no tabuleiro e no painel.
+
+É possível enfileirar uma ordem que ainda não seja legal. Ela espera até se tornar legal e, enquanto estiver no início da fila, impede as ordens posteriores de começar. Se a peça da ordem for destruída, a ordem é descartada. Ao clicar numa casa ocupada por outra peça branca, a seleção muda para essa peça em vez de criar uma ordem para a casa.
+
+### Roque
+
+O rei pode mover-se duas casas em direção à torre original, que se desloca simultaneamente para o outro lado dele. É possível fazer roque curto ou longo se o rei e a torre correspondente ainda não tiverem se movido e as casas entre eles estiverem vazias. No roque, rei e torre não bloqueiam um ao outro.
+
+### Colisões
+
+Uma colisão entre peças, aliadas ou adversárias, interrompe as peças em movimento e as devolve ao centro de sua casa registrada. Ela não reduz HP nem destrói peças. O cavalo ignora colisões durante o salto, mas pode ser bloqueado ao aterrissar.
+
+## Combate à distância
+
+Peças **paradas** atiram automaticamente quando sua recarga termina e há inimigos em posições de ataque. Uma peça em movimento não dispara; projéteis já lançados continuam em direção ao alvo. A recarga continua avançando durante o movimento.
+
+Cada salva atinge todos os alvos disponíveis nas direções permitidas:
+
+| Peça | Posições de tiro |
+|---|---|
+| Torre | Horizontais e verticais |
+| Bispo | Diagonais |
+| Rainha | Horizontais, verticais e diagonais |
+| Cavalo | Casas em L, ignorando obstáculos intermediários |
+| Rei | As oito casas adjacentes |
+| Peão | As duas casas diagonais imediatamente à frente |
+
+Nas linhas de torre, bispo e rainha, a primeira peça encontrada bloqueia a linha: se for inimiga, pode ser alvo; se for aliada, impede o disparo naquela direção. O projétil segue seu alvo depois de disparado. Ao atingir, reduz o HP pelo dano da peça atacante. Se o alvo for destruído antes do impacto, o projétil desaparece.
+
+| Peça | HP | Dano por projétil | Velocidade do projétil (pixels/s) | Recarga (s) |
+|---|---:|---:|---:|---:|
+| Rei | 150 | 18 | 370 | 1,15 |
+| Rainha | 105 | 16 | 440 | 0,95 |
+| Torre | 125 | 14 | 410 | 1,05 |
+| Bispo | 90 | 12 | 460 | 0,90 |
+| Cavalo | 100 | 13 | 490 | 0,85 |
+| Peão | 65 | 9 | 400 | 1,25 |
+
+### Avanço após o último golpe
+
+Quando um projétil reduz o HP de uma peça a zero, ela é destruída. Se a peça que disparou ainda estiver viva e a partida não tiver terminado, ela recebe uma ordem automática para avançar até a casa onde o alvo foi destruído. Para as brancas, essa ordem entra no fim da fila; para as pretas, é processada pela IA.
+
+O avanço aguarda movimentos anteriores e uma rota disponível, usando movimentos da peça; pode exigir mais de um deslocamento. O peão pode entrar diagonalmente na casa vazia do alvo abatido. Se não houver rota ou a casa estiver ocupada, a ordem continua aguardando. Uma ordem automática branca aguardando no início da fila também bloqueia as ordens posteriores.
+
+## Adversário e diferenças do xadrez tradicional
+
+A IA avalia movimentos periodicamente durante o tempo de jogo, buscando aproximação e posições de tiro. Não há verificação de xeque ou xeque-mate: a condição de vitória é a destruição do rei por dano. O roque também não verifica se o rei está em xeque ou passa por casas atacadas. Promoção de peão e captura *en passant* não estão implementadas.
