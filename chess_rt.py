@@ -108,6 +108,7 @@ class Piece:
         self.landed_this_frame = False
         self.move_group = None
         self.automatic_move = False
+        self.sound_order = None
 
     def is_airborne_knight(self):
         if self.kind != "N" or not self.is_moving or self.dest is None:
@@ -798,6 +799,7 @@ class Game:
             piece.dest = None
             piece.is_moving = False
             piece.automatic_move = False
+            piece.sound_order = None
 
     def update_pieces(self, dt):
         for piece in self.board.living():
@@ -823,7 +825,12 @@ class Game:
                 origin = self.square_name(piece.row, piece.col)
                 destination = self.square_name(*piece.dest)
                 self.log_event(f"{self.describe_piece(piece)}: {origin} -> {destination}")
-                self.play_sound("move")
+                order = piece.sound_order
+                queue = self.move_queue if piece.side == "white" else self.black_move_queue
+                if (order is None or not any(pending is order for pending in queue)
+                        or piece.dest == order[1]):
+                    self.play_sound("move")
+                piece.sound_order = None
                 piece.row, piece.col = piece.dest
                 piece.dest = None
                 piece.is_moving = False
@@ -1277,6 +1284,7 @@ class Game:
                     piece, step, capture_destination=destination
                     if automatic or pawn_capture else None):
                 piece.automatic_move = automatic
+                piece.sound_order = order
                 self.active_white_order = order
                 return
             index += 1
@@ -1300,6 +1308,7 @@ class Game:
             if step is not None and self.board.move_piece(
                     piece, step, capture_destination=destination if automatic else None):
                 piece.automatic_move = automatic
+                piece.sound_order = order
 
     def handle_events(self):
         for event in pygame.event.get():

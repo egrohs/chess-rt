@@ -246,6 +246,61 @@ class MovementTests(GameTestCase):
             self.game.update_pieces(.1)
             play.assert_called_once_with("move")
 
+    def test_move_sound_only_at_final_queued_destination_for_both_sides(self):
+        for side, row in (("white", 7), ("black", 0)):
+            with self.subTest(side=side):
+                self.game.board.pieces = []
+                self.game.move_queue = []
+                self.game.black_move_queue = []
+                self.game.active_white_order = None
+                rook = self.add("R", side, row, 0)
+                queue = self.game.move_queue if side == "white" else self.game.black_move_queue
+                queue.append((rook, (row, 3), False))
+                start = (self.game.start_next_queued_move if side == "white"
+                         else self.game.start_black_capture_moves)
+                with patch.object(self.game, "play_sound") as play:
+                    for column in (1, 2, 3):
+                        start()
+                        self.game.update_pieces(1)
+                        self.assertEqual((rook.row, rook.col), (row, column))
+                        self.assertEqual(play.call_count, int(column == 3))
+                    play.assert_called_once_with("move")
+
+    def test_move_sound_waits_through_blocking_and_plays_after_order_cancelled(self):
+        rook = self.add("R", "white", 7, 0)
+        blocker = self.add("P", "black", 7, 2)
+        self.game.move_queue = [(rook, (7, 4), False)]
+        with patch.object(self.game, "play_sound") as play:
+            self.game.start_next_queued_move()
+            self.game.update_pieces(1)
+            self.game.start_next_queued_move()
+            self.assertFalse(rook.is_moving)
+            play.assert_not_called()
+            blocker.alive = False
+            self.game.start_next_queued_move()
+            self.game.move_queue.clear()
+            self.game.update_pieces(1)
+            play.assert_called_once_with("move")
+
+    def test_move_sound_not_played_for_collision(self):
+        rook = self.add("R", "white", 7, 0)
+        self.assertTrue(self.game.board.move_piece(rook, (7, 1)))
+        self.add("P", "black", 7, 1)
+        with patch.object(self.game, "play_sound") as play:
+            self.game.update_pieces(1)
+            play.assert_not_called()
+        self.assertFalse(rook.is_moving)
+
+    def test_castling_move_sound_plays_when_each_piece_arrives(self):
+        king = self.add("K", "white", 7, 4)
+        self.add("R", "white", 7, 7)
+        self.game.move_queue = [(king, (7, 6), False)]
+        self.game.start_next_queued_move()
+        with patch.object(self.game, "play_sound") as play:
+            self.game.update_pieces(2)
+            self.assertEqual([call.args for call in play.call_args_list],
+                             [("move",), ("move",)])
+
     def test_blocked_order_timer_freezes_on_pause_and_clears_after_release(self):
         rook = self.add("R", "white", 7, 0)
         blocker = self.add("P", "black", 7, 1)
