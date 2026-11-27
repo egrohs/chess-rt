@@ -36,7 +36,9 @@ PROMOTION_BOXES = tuple(pygame.Rect(BOARD_X + 135 + index * 135,
 SPELL_MENU_ROWS = tuple(pygame.Rect(BOARD_X + 140, BOARD_Y + 210 + index * 75, 520, 66)
                         for index in range(4))
 AUTO_ADVANCE_RECT = pygame.Rect(BOARD_X + 140, BOARD_Y + 505, 520, 26)
-SPELL_START_RECT = pygame.Rect(BOARD_X + 300, BOARD_Y + 535, 200, 45)
+FEN_INPUT_RECT = pygame.Rect(BOARD_X + 140, BOARD_Y + 555, 520, 30)
+SPELL_START_RECT = pygame.Rect(BOARD_X + 300, BOARD_Y + 625, 200, 45)
+DEFAULT_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 SPELL_CARD_RECTS = tuple(pygame.Rect(PANEL_X + 12 + index * 106, 690, 101, 25)
                          for index in range(3))
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
@@ -263,6 +265,75 @@ class Board:
             self.pieces.append(Piece("P", "black", 1, col))
             self.pieces.append(Piece("P", "white", 6, col))
             self.pieces.append(Piece(kind, "white", 7, col))
+
+    def load_fen(self, fen):
+        fields = fen.split()
+        if len(fields) != 6:
+            raise ValueError("A FEN deve conter seis campos.")
+        placement, active, castling, en_passant, halfmove, fullmove = fields
+        ranks = placement.split("/")
+        if len(ranks) != 8:
+            raise ValueError("A FEN deve conter oito fileiras.")
+        pieces = []
+        squares = {}
+        for row, rank in enumerate(ranks):
+            col = 0
+            previous_digit = False
+            for char in rank:
+                if char in "12345678":
+                    if previous_digit:
+                        raise ValueError("Casas vazias consecutivas devem ser um numero.")
+                    col += int(char)
+                    previous_digit = True
+                elif char in "prnbqkPRNBQK":
+                    if col >= BOARD_SIZE:
+                        raise ValueError("Cada fileira deve ter oito casas.")
+                    kind = char.upper()
+                    side = "white" if char.isupper() else "black"
+                    if kind == "P" and row in (0, 7):
+                        raise ValueError("Peao nao pode estar na primeira ou ultima fileira.")
+                    piece = Piece(kind, side, row, col)
+                    if kind == "P":
+                        piece.has_moved = row != (6 if side == "white" else 1)
+                    elif kind in ("K", "R"):
+                        piece.has_moved = True
+                    pieces.append(piece)
+                    squares[(row, col)] = piece
+                    col += 1
+                    previous_digit = False
+                else:
+                    raise ValueError("Caractere invalido no tabuleiro da FEN.")
+            if col != BOARD_SIZE:
+                raise ValueError("Cada fileira deve ter oito casas.")
+        if any(sum(p.kind == "K" and p.side == side for p in pieces) != 1
+               for side in ("white", "black")):
+            raise ValueError("A posicao deve conter um rei de cada lado.")
+        if active not in ("w", "b"):
+            raise ValueError("Lado ativo da FEN deve ser w ou b.")
+        if (castling != "-" and
+                (not castling or any(c not in "KQkq" for c in castling)
+                 or len(set(castling)) != len(castling))):
+            raise ValueError("Direitos de roque invalidos.")
+        for flag, side, row, rook_col in (("K", "white", 7, 7), ("Q", "white", 7, 0),
+                                          ("k", "black", 0, 7), ("q", "black", 0, 0)):
+            if flag not in castling:
+                continue
+            king, rook = squares.get((row, 4)), squares.get((row, rook_col))
+            if (king is None or king.kind != "K" or king.side != side
+                    or rook is None or rook.kind != "R" or rook.side != side):
+                raise ValueError("Direito de roque exige rei e torre nas casas iniciais.")
+            king.has_moved = False
+            rook.has_moved = False
+        if en_passant != "-":
+            expected_rank = "6" if active == "w" else "3"
+            if (len(en_passant) != 2 or en_passant[0] not in "abcdefgh"
+                    or en_passant[1] != expected_rank):
+                raise ValueError("Casa de en passant invalida.")
+        if (not halfmove.isascii() or not halfmove.isdigit()
+                or not fullmove.isascii() or not fullmove.isdigit()
+                or int(fullmove) < 1):
+            raise ValueError("Contadores da FEN invalidos.")
+        self.pieces = sorted(pieces, key=lambda piece: (piece.col, piece.row))
 
     def living(self):
         return [piece for piece in self.pieces if piece.alive]
@@ -687,6 +758,7 @@ class MatchMetrics:
             "selected_spells": self.spells,
             "spells_used": self.spells_used,
             "auto_advance_enabled": self.auto_advance,
+            "initial_fen": game.initial_fen,
             "deaths": self.deaths,
             "surviving_pieces": {side: sum(p.side == side for p in game.board.living())
                                  for side in ("white", "black")},
@@ -755,6 +827,12 @@ class Game:
         self.message = "Selecione uma peca branca e escolha uma casa."
         self.message_timer = 5.0
         self.spell_setup = True
+        self.fen_text = DEFAULT_FEN
+        self.initial_fen = DEFAULT_FEN
+        self.fen_cursor = len(self.fen_text)
+        self.fen_focused = False
+        self.fen_select_all = False
+        self.fen_error = ""
         self.auto_advance_enabled = True
         self.selected_spells = []
         self.spell_charges = {}
@@ -838,7 +916,72 @@ class Game:
         else:
             self.set_message("Escolha no maximo tres magias.")
 
+    def insert_fen_text(self, text):
+        if self.fen_select_all:
+            candidate = text
+            cursor = len(text)
+        else:
+            candidate = self.fen_text[:self.fen_cursor] + text + self.fen_text[self.fen_cursor:]
+            cursor = self.fen_cursor + len(text)
+        if len(candidate) > 256:
+            self.fen_error = "FEN muito longa (maximo 256 caracteres)."
+            return
+        self.fen_text = candidate
+        self.fen_cursor = cursor
+        self.fen_select_all = False
+        self.fen_error = ""
+
+    def fen_text_offset(self):
+        caret_width = self.small_font.size(self.fen_text[:self.fen_cursor])[0]
+        return max(0, caret_width - FEN_INPUT_RECT.width + 16) if self.fen_focused else 0
+
+    def handle_fen_key(self, event):
+        mod = getattr(event, "mod", 0)
+        if mod & pygame.KMOD_CTRL:
+            if event.key == pygame.K_a:
+                self.fen_select_all = True
+                self.fen_cursor = len(self.fen_text)
+            elif event.key == pygame.K_v:
+                try:
+                    self.insert_fen_text(" ".join(pygame.scrap.get_text().splitlines()))
+                except pygame.error as exc:
+                    self.fen_error = f"Falha ao colar: {exc}"
+            return
+        if event.key in (pygame.K_BACKSPACE, pygame.K_DELETE):
+            if self.fen_select_all:
+                self.fen_text = ""
+                self.fen_cursor = 0
+            elif event.key == pygame.K_BACKSPACE and self.fen_cursor:
+                self.fen_text = (self.fen_text[:self.fen_cursor - 1]
+                                 + self.fen_text[self.fen_cursor:])
+                self.fen_cursor -= 1
+            elif event.key == pygame.K_DELETE and self.fen_cursor < len(self.fen_text):
+                self.fen_text = (self.fen_text[:self.fen_cursor]
+                                 + self.fen_text[self.fen_cursor + 1:])
+            self.fen_select_all = False
+            self.fen_error = ""
+        elif event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_HOME, pygame.K_END):
+            if event.key == pygame.K_HOME:
+                self.fen_cursor = 0
+            elif event.key == pygame.K_END:
+                self.fen_cursor = len(self.fen_text)
+            else:
+                self.fen_cursor = max(0, min(len(self.fen_text), self.fen_cursor
+                                             + (-1 if event.key == pygame.K_LEFT else 1)))
+            self.fen_select_all = False
+        elif getattr(event, "unicode", "").isprintable():
+            self.insert_fen_text(event.unicode)
+
     def start_match(self):
+        if self.spell_setup:
+            try:
+                self.board.load_fen(self.fen_text)
+            except ValueError as exc:
+                self.fen_error = str(exc)
+                self.fen_focused = True
+                return
+            self.initial_fen = " ".join(self.fen_text.split())
+            self.fen_error = ""
         self.spell_setup = False
         self.spell_charges = {spell_id: 1 for spell_id in self.selected_spells}
         self.board.update_attack_directions()
@@ -1681,19 +1824,41 @@ class Game:
             if self.spell_setup:
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
-                        return False
+                        if self.fen_focused:
+                            self.fen_focused = False
+                            self.fen_select_all = False
+                        else:
+                            return False
+                        continue
                     if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                         self.start_match()
+                    elif event.key == pygame.K_TAB:
+                        self.fen_focused = not self.fen_focused
+                        self.fen_select_all = False
+                    elif self.fen_focused:
+                        self.handle_fen_key(event)
                     elif event.key == pygame.K_a:
                         self.auto_advance_enabled = not self.auto_advance_enabled
                     elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
                         self.toggle_spell_setup(list(SPELLS)[event.key - pygame.K_1])
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    if SPELL_START_RECT.collidepoint(event.pos):
+                    if FEN_INPUT_RECT.collidepoint(event.pos):
+                        offset = self.fen_text_offset()
+                        self.fen_focused = True
+                        self.fen_select_all = False
+                        relative_x = event.pos[0] - FEN_INPUT_RECT.x - 6 + offset
+                        self.fen_cursor = min(
+                            range(len(self.fen_text) + 1),
+                            key=lambda index: abs(self.small_font.size(
+                                self.fen_text[:index])[0] - relative_x))
+                    elif SPELL_START_RECT.collidepoint(event.pos):
+                        self.fen_focused = False
                         self.start_match()
                     elif AUTO_ADVANCE_RECT.collidepoint(event.pos):
+                        self.fen_focused = False
                         self.auto_advance_enabled = not self.auto_advance_enabled
                     else:
+                        self.fen_focused = False
                         for spell_id, rect in zip(SPELLS, SPELL_MENU_ROWS):
                             if rect.collidepoint(event.pos):
                                 self.toggle_spell_setup(spell_id)
@@ -2290,7 +2455,7 @@ class Game:
         shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         shade.fill((8, 10, 15, 225))
         self.screen.blit(shade, (0, 0))
-        rect = pygame.Rect(BOARD_X + 110, BOARD_Y + 120, 580, 500)
+        rect = pygame.Rect(BOARD_X + 110, BOARD_Y + 120, 580, 590)
         pygame.draw.rect(self.screen, PANEL, rect, border_radius=12)
         pygame.draw.rect(self.screen, BLUE, rect, 2, border_radius=12)
         self.draw_text("PREPARACAO DA PARTIDA", rect.x + 24, rect.y + 20, GOLD, self.font)
@@ -2319,6 +2484,29 @@ class Game:
         self.draw_text(f"[{checked}] Avanco automatico apos abate (ambos) [A]",
                        AUTO_ADVANCE_RECT.x + 10, AUTO_ADVANCE_RECT.y + 5,
                        WHITE, self.small_font)
+        self.draw_text("Posicao inicial (FEN):", FEN_INPUT_RECT.x, FEN_INPUT_RECT.y - 17,
+                       WHITE, self.small_font)
+        pygame.draw.rect(self.screen, (38, 44, 56), FEN_INPUT_RECT, border_radius=4)
+        pygame.draw.rect(self.screen, BLUE if self.fen_focused else (100, 110, 125),
+                         FEN_INPUT_RECT, 2, border_radius=4)
+        clip = self.screen.get_clip()
+        self.screen.set_clip(FEN_INPUT_RECT.inflate(-8, -4))
+        caret_width = self.small_font.size(self.fen_text[:self.fen_cursor])[0]
+        offset = self.fen_text_offset()
+        text_x = FEN_INPUT_RECT.x + 6 - offset
+        if self.fen_focused and self.fen_select_all:
+            pygame.draw.rect(self.screen, (55, 90, 130),
+                             (text_x, FEN_INPUT_RECT.y + 5,
+                              self.small_font.size(self.fen_text)[0], 20))
+        self.draw_text(self.fen_text, text_x, FEN_INPUT_RECT.y + 7, WHITE, self.small_font)
+        if self.fen_focused and not self.fen_select_all:
+            pygame.draw.line(self.screen, WHITE,
+                             (text_x + caret_width, FEN_INPUT_RECT.y + 5),
+                             (text_x + caret_width, FEN_INPUT_RECT.bottom - 5), 1)
+        self.screen.set_clip(clip)
+        if self.fen_error:
+            self.draw_fitted_text(self.fen_error, FEN_INPUT_RECT.x, FEN_INPUT_RECT.bottom + 5,
+                                  FEN_INPUT_RECT.width, RED, self.small_font)
         pygame.draw.rect(self.screen, (48, 93, 70), SPELL_START_RECT, border_radius=6)
         self.draw_text("INICIAR [ENTER]", SPELL_START_RECT.x + 30,
                        SPELL_START_RECT.y + 12, WHITE, self.font)

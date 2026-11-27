@@ -2,11 +2,19 @@
 
 ## Objective and pace of play
 
-The player controls **White**; the computer controls **Black**. Each side starts with the traditional 16 pieces on an 8 × 8 board. Destroy the black king to win; if the white king is destroyed, the game ends in defeat.
+The player controls **White**; the computer controls **Black**. By default, each side starts with the traditional 16 pieces on an 8 × 8 board; the starting position can be changed in the pre-game menu. Destroy the black king to win; if the white king is destroyed, the game ends in defeat.
 
 Most rules follow traditional chess, including piece movement, promotion, castling, and the restriction on moving the king to threatened squares. There are important differences: the game runs in real time with pause, attacks use projectiles, and victory depends on destroying the king. Details and exceptions are described in this manual.
 
 The game starts **paused**. Press **Space** to toggle between tactical pause and real time. While paused, you can select pieces and prepare orders; movement, projectiles, cooldowns, and AI decisions do not advance. The sides do not take alternating turns: White and Black can act simultaneously while the game is running.
+
+### Starting position (FEN)
+
+The pre-game menu contains a FEN field prefilled with the standard starting position. Click it to edit; use **Ctrl+A** to select all, **Ctrl+V** to paste, and the arrow, Home, End, Backspace, and Delete keys to edit. Click **INICIAR** or press **Enter** to start. An invalid FEN displays an error and leaves the menu open. Restarting restores the default FEN.
+
+Enter all six standard FEN fields: piece placement, active side, castling rights, en passant square, halfmove clock, and fullmove number. The position must contain exactly one king per side, eight valid ranks, no pawns on the first or last rank, and castling rights consistent with kings and rooks on their original squares. This validates the format and these constraints, not whether the position is reachable in traditional chess.
+
+Castling rights are applied. A pawn on its starting rank is treated as unmoved; elsewhere it is treated as having moved, since FEN does not encode pawn movement history. The active side and move counters do not affect this simultaneous real-time game, and en passant is not implemented. Both sides start with full HP, normal cooldowns, and initial attack directions. Match metrics record the starting FEN.
 
 ### Spell cards
 

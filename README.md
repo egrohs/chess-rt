@@ -15,6 +15,8 @@ The game code is in `chess_rt.py`; piece attributes are loaded from `assets/piec
 
 Before the game, choose up to three spell cards, each with one use. Diversion moves an enemy piece to a legal square; Shield, Haste, and Silence apply temporary effects. Use cards through the panel or **F1–F3**, including while paused. Their parameters are in `assets/spells.csv`; see the manual for rules and targets.
 
+The pre-game FEN field defaults to the standard starting position and accepts a complete six-field FEN; click it to edit or paste with **Ctrl+V**. Castling rights are applied, while the active side, en passant square, and move counters do not impose turn-based rules in this real-time game.
+
 Each piece attacks and defends in one active direction. Automatic targeting keeps a useful direction or turns toward a target it can damage; right-drag a white piece to set its direction manually, and press **A** over it or while it is selected to restore automatic targeting. Blue arrows indicate automatic directions and gold arrows indicate manual ones.
 
 The pre-game menu also lets you disable automatic advance after a kill for both sides. It is enabled by default and resets to enabled when restarting.

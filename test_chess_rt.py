@@ -17,7 +17,7 @@ from chess_rt import (
     LIGHT_SQUARE, DARK_SQUARE, LOG_BUTTON_RECT, LOG_CLOSE_RECT, LOG_PREVIEW_ROWS,
     BOARD_X, BOARD_Y, CELL, PROMOTION_BOXES, PIECE_STATS, PIECE_SPEEDS, PIECE_VALUES,
     load_piece_stats, load_spells, SPELLS, SPELL_MENU_ROWS, SPELL_START_RECT, AUTO_ADVANCE_RECT,
-    SPELL_CARD_RECTS, closest_direction,
+    SPELL_CARD_RECTS, closest_direction, DEFAULT_FEN, FEN_INPUT_RECT,
 )
 
 
@@ -230,6 +230,120 @@ class MatchMetricsTests(GameTestCase):
         self.assertTrue(self.game.metrics.saved)
         self.assertEqual(json.loads(self.log_path.read_text(encoding="utf-8"))["result"],
                          "victory")
+
+
+class FenSetupTests(GameTestCase):
+    def test_default_fen_matches_standard_setup(self):
+        board = Board()
+        expected = [(piece.kind, piece.side, piece.row, piece.col) for piece in board.pieces]
+        board.load_fen(DEFAULT_FEN)
+        actual = [(piece.kind, piece.side, piece.row, piece.col) for piece in board.pieces]
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(board.pieces), 32)
+        self.assertTrue(all(not piece.has_moved for piece in board.pieces))
+
+    def test_custom_fen_preserves_castling_rights_and_pawn_start(self):
+        board = Board()
+        board.load_fen("r3k2r/1p6/8/8/8/3P4/P7/R3K2R b Kq - 7 12")
+        for square, moved in (((7, 4), False), ((7, 7), False), ((7, 0), True),
+                              ((0, 4), False), ((0, 0), False), ((0, 7), True),
+                              ((6, 0), False), ((5, 3), True), ((1, 1), False)):
+            with self.subTest(square=square):
+                self.assertEqual(board.at(*square).has_moved, moved)
+        self.assertIn((7, 6), board.legal_moves(board.at(7, 4)))
+        self.assertNotIn((7, 2), board.legal_moves(board.at(7, 4)))
+        self.assertIn((0, 2), board.legal_moves(board.at(0, 4)))
+        self.assertNotIn((0, 6), board.legal_moves(board.at(0, 4)))
+
+    def test_invalid_fen_is_rejected_without_changing_board(self):
+        board = Board()
+        original = board.pieces[:]
+        invalid = (
+            "", "8/8/8/8/8/8/8/8 w - - 0 1",
+            "4k3/8/8/8/8/8/8/4K2 w - - 0 1",
+            "4k3/8/8/8/8/8/8/3xK3 w - - 0 1",
+            "4k3/8/8/8/8/8/8/4K3 x - - 0 1",
+            "4k3/8/8/8/8/8/8/4K3 w K - 0 1",
+            "4k3/8/8/8/8/8/8/4K3 w KK - 0 1",
+            "4k3/8/8/8/8/8/8/4K3 w - e3 0 1",
+            "4k3/8/8/8/8/8/8/4K3 w - - -1 1",
+            "4k3/8/8/8/8/8/8/4K3 w - - 0 0",
+            "P3k3/8/8/8/8/8/8/4K3 w - - 0 1",
+        )
+        for fen in invalid:
+            with self.subTest(fen=fen), self.assertRaises(ValueError):
+                board.load_fen(fen)
+            self.assertEqual(board.pieces, original)
+
+    def test_fen_input_paste_start_and_metrics(self):
+        fen = "4k3/8/8/3p4/8/8/4P3/4K3 b - e3 0 12"
+        self.game.spell_setup = True
+        self.game.paused = True
+        self.assertEqual(self.game.fen_text, DEFAULT_FEN)
+        self.click_panel(FEN_INPUT_RECT.center)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a,
+                                             mod=pygame.KMOD_CTRL))
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_v,
+                                             mod=pygame.KMOD_CTRL))
+        with patch("pygame.scrap.get_text", return_value=fen):
+            self.game.handle_events()
+        self.assertEqual(self.game.fen_text, fen)
+        self.game.draw()
+        self.click_panel(SPELL_START_RECT.center)
+        self.assertFalse(self.game.spell_setup)
+        self.assertTrue(self.game.paused)
+        self.assertEqual(len(self.game.board.pieces), 4)
+        self.assertEqual(self.game.board.at(3, 3).kind, "P")
+        self.assertEqual(self.game.board.at(6, 4).side, "white")
+        self.game.save_match_metrics("abandoned", "quit")
+        self.assertEqual(json.loads(self.log_path.read_text(encoding="utf-8"))["initial_fen"], fen)
+
+    def test_invalid_input_stays_in_menu_and_reset_restores_default(self):
+        self.game.spell_setup = True
+        self.game.fen_text = "invalid"
+        self.click_panel(SPELL_START_RECT.center)
+        self.assertTrue(self.game.spell_setup)
+        self.assertIsNone(self.game.metrics)
+        self.assertTrue(self.game.fen_error)
+        self.assertTrue(self.game.fen_focused)
+        self.game.draw()
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a,
+                                             mod=pygame.KMOD_CTRL))
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_v,
+                                             mod=pygame.KMOD_CTRL))
+        with patch("pygame.scrap.get_text", return_value=DEFAULT_FEN):
+            self.game.handle_events()
+        self.click_panel(SPELL_START_RECT.center)
+        self.assertFalse(self.game.spell_setup)
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r))
+        self.game.handle_events()
+        self.assertEqual(self.game.fen_text, DEFAULT_FEN)
+
+    def test_editing_text_does_not_trigger_setup_shortcuts(self):
+        self.game.spell_setup = True
+        self.click_panel(FEN_INPUT_RECT.center)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a,
+                                             unicode="a", mod=0))
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_1,
+                                             unicode="1", mod=0))
+        self.game.handle_events()
+        self.assertIn("a1", self.game.fen_text)
+        self.assertTrue(self.game.auto_advance_enabled)
+        self.assertEqual(self.game.selected_spells, [])
+
+    def test_clipboard_failure_is_visible(self):
+        self.game.spell_setup = True
+        self.click_panel(FEN_INPUT_RECT.center)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_v,
+                                             mod=pygame.KMOD_CTRL))
+        with patch("pygame.scrap.get_text", side_effect=pygame.error("indisponivel")):
+            self.game.handle_events()
+        self.assertIn("Falha ao colar", self.game.fen_error)
+        self.assertEqual(self.game.fen_text, DEFAULT_FEN)
 
 
 class SpellTests(GameTestCase):
