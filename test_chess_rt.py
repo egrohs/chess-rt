@@ -17,8 +17,16 @@ from chess_rt import (
     LIGHT_SQUARE, DARK_SQUARE, LOG_BUTTON_RECT, LOG_CLOSE_RECT, LOG_PREVIEW_ROWS,
     BOARD_X, BOARD_Y, CELL, PROMOTION_BOXES, PIECE_STATS, PIECE_SPEEDS, PIECE_VALUES,
     load_piece_stats, load_spells, SPELLS, SPELL_MENU_ROWS, SPELL_START_RECT, AUTO_ADVANCE_RECT,
-    SPELL_CARD_RECTS,
+    SPELL_CARD_RECTS, closest_direction,
 )
+
+
+def aim(piece, row, col):
+    current_row = int((piece.y - BOARD_Y) // CELL)
+    current_col = int((piece.x - BOARD_X) // CELL)
+    piece.attack_direction = closest_direction(piece.kind, piece.side,
+                                               row - current_row, col - current_col)
+    piece.manual_attack_direction = True
 
 
 class PieceConfigTests(unittest.TestCase):
@@ -58,6 +66,7 @@ class PieceConfigTests(unittest.TestCase):
                 shooter = Piece("B", "black", 0, 0)
                 target = Piece("Q", "white", 4, 4)
                 defender = Piece("R", "white", 4, 2)
+                aim(defender, 4, 4)
                 game.board.pieces = [shooter, target, defender]
                 shot = Projectile(shooter, target)
                 shot.x, shot.y = target.x, target.y
@@ -175,11 +184,17 @@ class MatchMetricsTests(GameTestCase):
         shooter.cooldown = 0
         target.hp = 1
         king.hp = 1
+        aim(shooter, 4, 3)
+        self.game.fire_weapons()
+        self.assertEqual(self.game.metrics.shots["white"], 1)
+        self.game.projectiles[0].x, self.game.projectiles[0].y = target.x, target.y
+        self.game.auto_advance_enabled = False
+        self.game.update_projectiles(.01)
+        aim(shooter, 5, 0)
+        shooter.cooldown = 0
         self.game.fire_weapons()
         self.assertEqual(self.game.metrics.shots["white"], 2)
-        self.game.projectiles.sort(key=lambda shot: shot.target is king)
-        for shot in self.game.projectiles:
-            shot.x, shot.y = shot.target.x, shot.target.y
+        self.game.projectiles[0].x, self.game.projectiles[0].y = king.x, king.y
         self.game.update_projectiles(.01)
         record = json.loads(self.log_path.read_text(encoding="utf-8"))
         self.assertEqual(record["result"], "victory")
@@ -412,9 +427,13 @@ class DamageForecastTests(GameTestCase):
         second = self.add("B", "black", 1, 1)
         first.fire_rate = 2
         second.fire_rate = .5
-        self.add("R", "white", 4, 3)
+        aim(first, 4, 4)
+        aim(second, 4, 4)
+        defender = self.add("R", "white", 4, 3)
+        aim(defender, 4, 4)
         self.assertEqual(self.game.board.incoming_damage_rate(target), 26)
         first.x, first.y = cell_center(4, 5)
+        aim(first, 4, 4)
         self.assertEqual(self.game.board.incoming_damage_rate(target), 32.5)
         target.effects["shield"] = (5, .5)
         self.assertEqual(self.game.board.incoming_damage_rate(target), 16.25)
@@ -427,20 +446,25 @@ class DamageForecastTests(GameTestCase):
         target = self.add("Q", "white", 4, 4)
         defender = self.add("R", "white", 4, 3)
         shooter = self.add("Q", "black", 4, 7)
+        aim(defender, 4, 4)
+        aim(shooter, 4, 4)
         self.assertEqual(self.game.board.incoming_damage_rate(target), 0)
         shooter.kind = "B"
         shooter.x, shooter.y = cell_center(1, 1)
+        aim(shooter, 4, 4)
         self.assertEqual(self.game.board.incoming_damage_rate(target), 13)
         shooter.kind = "K"
         shooter.damage = 100
         shooter.x, shooter.y = cell_center(3, 4)
+        aim(shooter, 4, 4)
         self.assertEqual(self.game.board.incoming_damage_rate(target), 0)
         defender.alive = False
         self.assertEqual(self.game.board.incoming_damage_rate(target), 100)
 
     def test_forecast_relocates_piece_and_defenders_without_changing_state(self):
         target = self.add("R", "white", 4, 4)
-        self.add("R", "white", 5, 0)
+        defender = self.add("R", "white", 5, 0)
+        aim(defender, 5, 5)
         self.add("R", "black", 0, 5)
         old = (target.row, target.col, target.x, target.y, target.is_moving)
         self.assertEqual(self.game.board.damage_rate_at(target, (5, 5)), 0)
@@ -485,6 +509,7 @@ class PieceTooltipTests(GameTestCase):
     def test_tooltip_reports_live_stats_and_defense(self):
         piece = self.add("R", "black", 4, 4)
         defender = self.add("R", "black", 4, 1)
+        aim(defender, 4, 4)
         piece.hp = 74
         piece.cooldown = .4
         lines = self.game.piece_info_lines(piece)
@@ -1086,6 +1111,7 @@ class MovementTests(GameTestCase):
                 queue = self.game.move_queue if side == "white" else self.game.black_move_queue
                 queue.append((king, (3, 5), False))
                 enemy = self.add("R", "black" if side == "white" else "white", 0, 5)
+                aim(enemy, 3, 5)
                 start = (self.game.start_next_queued_move if side == "white"
                          else self.game.start_black_capture_moves)
                 start()
@@ -1379,7 +1405,8 @@ class BoardRulesTests(unittest.TestCase):
                 self.board.pieces = []
                 king = self.add("K", "white", 7, 4)
                 self.add("R", "white", 7, 7)
-                self.add(kind, "black", *location)
+                attacker = self.add(kind, "black", *location)
+                aim(attacker, 7, 5)
                 self.assertIsNone(self.board.at(7, 5))
                 self.assertNotIn((7, 6), self.board.legal_moves(king))
 
@@ -1421,7 +1448,8 @@ class BoardRulesTests(unittest.TestCase):
                 with self.subTest(side=side, attacker=kind):
                     self.board.pieces = []
                     king = self.add("K", side, 4, 4)
-                    self.add(kind, enemy, *location)
+                    attacker = self.add(kind, enemy, *location)
+                    aim(attacker, 3, 5)
                     self.assertIsNone(self.board.at(3, 5))
                     self.assertNotIn((3, 5), self.board.legal_moves(king))
                     self.assertFalse(self.board.move_piece(king, (3, 5)))
@@ -1429,6 +1457,7 @@ class BoardRulesTests(unittest.TestCase):
     def test_king_can_move_behind_blocker_but_not_behind_own_origin(self):
         king = self.add("K", "white", 4, 4)
         attacker = self.add("R", "black", 4, 0)
+        aim(attacker, 4, 5)
         self.assertNotIn((4, 5), self.board.legal_moves(king))
         blocker = self.add("P", "white", 4, 2)
         self.assertIn((4, 5), self.board.legal_moves(king))
@@ -1443,12 +1472,151 @@ class BoardRulesTests(unittest.TestCase):
         self.assertNotIn((3, 5), self.board.legal_moves(king))
         enemy.alive = False
         knight = self.add("N", "black", 1, 4)
+        aim(knight, 3, 5)
         knight.is_moving = True
         knight.dest = (3, 3)
         knight.x, knight.y = cell_center(1, 4)
         self.assertNotIn((3, 5), self.board.legal_moves(king))
         knight.x, knight.y = cell_center(0, 0)
         self.assertIn((3, 5), self.board.legal_moves(king))
+
+
+class DirectionalCombatTests(GameTestCase):
+    def test_initial_directions_face_enemy_and_center_for_both_sides(self):
+        board = Board()
+        for side, forward in (("white", -1), ("black", 1)):
+            pieces = [piece for piece in board.pieces if piece.side == side]
+            for piece in pieces:
+                dr, dc = piece.attack_direction
+                with self.subTest(side=side, kind=piece.kind, column=piece.col):
+                    self.assertEqual(dr * forward > 0, True)
+                    if piece.kind in ("P", "B", "N"):
+                        self.assertGreater(dc * (3.5 - piece.col), 0)
+                    self.assertFalse(piece.manual_attack_direction)
+
+    def test_auto_targeting_is_updated_by_game_loop_for_both_sides(self):
+        white = self.add("R", "white", 4, 0)
+        black = self.add("R", "black", 4, 7)
+        self.game.update(.01)
+        self.assertEqual(white.attack_direction, (0, 1))
+        self.assertEqual(black.attack_direction, (0, -1))
+        self.assertEqual(self.game.board.shot_targets(white), [black])
+        self.assertEqual(self.game.board.shot_targets(black), [white])
+
+    def test_auto_chooses_damageable_target_and_keeps_useful_direction(self):
+        shooter = self.add("R", "white", 4, 4)
+        blocked = self.add("R", "black", 1, 4)
+        defender = self.add("R", "black", 1, 3)
+        aim(defender, 1, 4)
+        target = self.add("P", "black", 4, 7)
+        board = self.game.board
+        board.update_attack_directions()
+        self.assertEqual(shooter.attack_direction, (0, 1))
+        self.assertEqual(board.shot_targets(shooter), [target])
+        defender.alive = False
+        board.update_attack_directions()
+        self.assertEqual(shooter.attack_direction, (0, 1))
+        target.alive = False
+        board.update_attack_directions()
+        self.assertEqual(shooter.attack_direction, (-1, 0))
+        self.assertEqual(board.shot_targets(shooter), [blocked])
+
+    def test_movement_defaults_to_direction_but_manual_choice_persists(self):
+        rook = self.add("R", "white", 4, 4)
+        self.assertTrue(self.game.board.move_piece(rook, (4, 5)))
+        self.assertEqual(rook.attack_direction, (0, 1))
+        self.game.update_pieces(2)
+        aim(rook, 3, 5)
+        self.assertTrue(self.game.board.move_piece(rook, (4, 6)))
+        self.assertEqual(rook.attack_direction, (-1, 0))
+
+    def test_drag_sets_direction_in_pause_and_a_restores_automatic(self):
+        rook = self.add("R", "white", 4, 4)
+        target = self.add("P", "black", 4, 7)
+        self.game.paused = True
+        start = cell_center(4, 4)
+        end = cell_center(6, 4)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3, pos=start))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=end, rel=(0, 200),
+                                             buttons=(0, 0, 1)))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=3, pos=end))
+        self.game.handle_events()
+        self.assertTrue(rook.manual_attack_direction)
+        self.assertEqual(rook.attack_direction, (1, 0))
+        self.game.board.update_attack_directions()
+        self.assertEqual(rook.attack_direction, (1, 0))
+        self.assertEqual(self.game.board.shot_targets(rook), [])
+        self.assertIs(self.game.selected, rook)
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a))
+        with patch("pygame.mouse.get_pos", return_value=(0, 0)):
+            self.game.handle_events()
+        self.assertFalse(rook.manual_attack_direction)
+        self.assertEqual(self.game.board.shot_targets(rook), [target])
+        self.assertTrue(self.game.paused)
+
+    def test_right_click_cancels_without_changing_orientation(self):
+        rook = self.add("R", "white", 4, 4)
+        self.game.selected = rook
+        direction = rook.attack_direction
+        position = cell_center(4, 4)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3, pos=position))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=3, pos=position))
+        self.game.handle_events()
+        self.assertIsNone(self.game.selected)
+        self.assertEqual(rook.attack_direction, direction)
+        self.assertFalse(rook.manual_attack_direction)
+
+    def test_direction_applies_to_armor_forecast_and_king_threats(self):
+        king = self.add("K", "white", 7, 4)
+        defender = self.add("R", "white", 4, 2)
+        target = self.add("R", "white", 4, 4)
+        shooter = self.add("R", "black", 0, 4)
+        aim(shooter, 4, 4)
+        aim(defender, 4, 4)
+        self.assertEqual(self.game.board.armor(target), 13)
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 0)
+        aim(defender, 3, 2)
+        self.assertEqual(self.game.board.armor(target), 0)
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 13)
+        target.alive = False
+        self.assertNotIn((6, 4), self.game.board.legal_moves(king))
+        aim(shooter, 0, 5)
+        self.assertIn((6, 4), self.game.board.legal_moves(king))
+
+    def test_pinner_must_face_pinned_piece(self):
+        self.add("K", "white", 7, 4)
+        defender = self.add("R", "white", 5, 4)
+        target = self.add("R", "white", 5, 6)
+        pinner = self.add("R", "black", 0, 4)
+        aim(defender, 5, 6)
+        aim(pinner, 5, 4)
+        self.assertNotIn(defender, self.game.board.defenders(target))
+        aim(pinner, 0, 5)
+        self.assertIn(defender, self.game.board.defenders(target))
+
+    def test_pawn_and_knight_drag_snap_to_legal_attack_offsets(self):
+        for kind, destination in (("P", (3, 5)), ("N", (2, 5))):
+            with self.subTest(kind=kind):
+                self.game.board.pieces = []
+                piece = self.add(kind, "white", 4, 4)
+                start = cell_center(4, 4)
+                end = cell_center(*destination)
+                pygame.event.clear()
+                pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3, pos=start))
+                pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=3, pos=end))
+                self.game.handle_events()
+                self.assertEqual(piece.attack_direction,
+                                 (destination[0] - 4, destination[1] - 4))
+                self.assertTrue(piece.manual_attack_direction)
+
+    def test_promotion_remaps_direction_to_new_piece(self):
+        pawn = self.add("P", "white", 0, 4)
+        aim(pawn, -1, 5)
+        self.game.promote_pawn(pawn, "N")
+        self.assertIn(pawn.attack_direction, ((-2, 1), (-1, 2)))
+        self.assertTrue(pawn.manual_attack_direction)
 
 
 class CombatTests(GameTestCase):
@@ -1463,11 +1631,15 @@ class CombatTests(GameTestCase):
                     defender = self.add("Q", side, 5, 5 if diagonal else 4)
                     pinner = self.add(pinner_kind, enemy, 0, 0 if diagonal else 4)
                     target = self.add("R", side, 5, 6 if diagonal else 6)
+                    aim(pinner, 5, 5 if diagonal else 4)
+                    aim(defender, 5, 6)
                     self.assertNotIn(defender, self.game.board.defenders(target))
                     target.x, target.y = cell_center(4, 4)
+                    aim(defender, 4, 4)
                     self.assertIn(defender, self.game.board.defenders(target))
                     pinner.alive = False
                     target.x, target.y = cell_center(5, 6)
+                    aim(defender, 5, 6)
                     self.assertIn(defender, self.game.board.defenders(target))
 
     def test_absolute_pin_uses_current_positions_and_respects_blockers(self):
@@ -1475,6 +1647,8 @@ class CombatTests(GameTestCase):
         defender = self.add("N", "white", 5, 4)
         target = self.add("R", "white", 3, 5)
         pinner = self.add("R", "black", 0, 4)
+        aim(defender, 3, 5)
+        aim(pinner, 5, 4)
         self.assertNotIn(defender, self.game.board.defenders(target))
         pinner.x, pinner.y = cell_center(0, 3)
         self.assertIn(defender, self.game.board.defenders(target))
@@ -1491,6 +1665,8 @@ class CombatTests(GameTestCase):
         defender = self.add("R", "white", 5, 4)
         target = self.add("R", "white", 5, 6)
         pinner = self.add("Q", "black", 0, 4)
+        aim(defender, 5, 6)
+        aim(pinner, 5, 4)
         pinner.is_moving = True
         pinner.dest = (0, 5)
         knight = self.add("N", "black", 3, 4)
@@ -1506,6 +1682,8 @@ class CombatTests(GameTestCase):
         defender = self.add("R", "white", 5, 4)
         target = self.add("R", "white", 5, 6)
         pinner = self.add("R", "black", 0, 4)
+        aim(defender, 5, 6)
+        aim(pinner, 5, 4)
         self.assertIn(defender, self.game.board.defenders(target))
         queen.alive = False
         self.add("K", "white", 7, 4)
@@ -1518,10 +1696,17 @@ class CombatTests(GameTestCase):
         target = self.add("R", "white", 5, 6)
         self.add("R", "black", 0, 4)
         shooter = self.add("Q", "black", 4, 7)
+        aim(defender, 5, 6)
+        aim(self.game.board.at(0, 4), 5, 4)
+        aim(shooter, 5, 6)
         board = self.game.board
         self.assertEqual(board.armor(target), 0)
         self.assertEqual(board.incoming_damage_rate(target), 13)
+        aim(defender, 4, 4)
+        aim(shooter, 4, 4)
         self.assertEqual(board.damage_rate_at(target, (4, 4)), 0)
+        aim(defender, 5, 6)
+        aim(shooter, 5, 6)
         self.assertEqual((target.x, target.y), cell_center(5, 6))
         self.assertIn("Armadura: 0  |  Defensores: 0",
                       self.game.piece_info_lines(target))
@@ -1545,6 +1730,7 @@ class CombatTests(GameTestCase):
         shooter = self.add("R", "black", 0, 0)
         target = self.add("R", "white", 4, 4)
         defender = self.add("R", "white", 4, 2)
+        aim(defender, 4, 4)
         self.assertEqual(self.game.board.armor(target), 13)
         for _ in range(2):
             shot = Projectile(shooter, target)
@@ -1553,6 +1739,7 @@ class CombatTests(GameTestCase):
             self.game.update_projectiles(.01)
             self.assertEqual(target.hp, target.max_hp)
         second = self.add("B", "white", 2, 2)
+        aim(second, 4, 4)
         self.assertEqual(self.game.board.armor(target), 26)
         defender.alive = False
         self.assertEqual(self.game.board.armor(target), 13)
@@ -1571,6 +1758,8 @@ class CombatTests(GameTestCase):
         pawn = self.add("P", "white", 5, 5)
         king = self.add("K", "white", 3, 4)
         self.add("P", "white", 3, 3)
+        for defender in (rook, bishop, knight, pawn, king):
+            aim(defender, 4, 4)
         self.assertCountEqual(self.game.board.defenders(target), [rook, knight, pawn, king])
         self.game.board.at(3, 3).alive = False
         self.assertIn(bishop, self.game.board.defenders(target))
@@ -1583,6 +1772,7 @@ class CombatTests(GameTestCase):
                 self.game.board.pieces = []
                 target = self.add("R", side, 4, 4)
                 pawn = self.add("P", side, row, 3)
+                aim(pawn, 4, 4)
                 wrong = self.add("P", side, 8 - row, 5)
                 self.assertEqual(self.game.board.defenders(target), [pawn])
                 pawn.x, pawn.y = cell_center(row, 2)
@@ -1599,8 +1789,10 @@ class CombatTests(GameTestCase):
                         shooter = self.add(attacker, side, 0, 0)
                         target_side = "black" if side == "white" else "white"
                         target = self.add(target_kind, target_side, 4, 4)
-                        self.add("R", target_side, 4, 2)
-                        self.add("B", target_side, 2, 2)
+                        rook = self.add("R", target_side, 4, 2)
+                        bishop = self.add("B", target_side, 2, 2)
+                        aim(rook, 4, 4)
+                        aim(bishop, 4, 4)
                         self.assertEqual(len(self.game.board.defenders(target)), 2)
                         shot = Projectile(shooter, target)
                         shot.x, shot.y = target.x, target.y
@@ -1614,6 +1806,7 @@ class CombatTests(GameTestCase):
         shooter = self.add("P", "black", 6, 0)
         target = self.add("R", "white", 4, 4)
         defender = self.add("R", "white", 4, 2)
+        aim(defender, 4, 4)
         shot = Projectile(shooter, target)
         shooter.row = 7
         self.game.promote_pawn(shooter, "Q")
@@ -1632,7 +1825,8 @@ class CombatTests(GameTestCase):
     def test_bishop_bypasses_queen_armor(self):
         shooter = self.add("B", "black", 0, 0)
         target = self.add("Q", "white", 4, 4)
-        self.add("R", "white", 4, 2)
+        defender = self.add("R", "white", 4, 2)
+        aim(defender, 4, 4)
         shot = Projectile(shooter, target)
         shot.x, shot.y = target.x, target.y
         self.game.projectiles = [shot]
@@ -1648,6 +1842,7 @@ class CombatTests(GameTestCase):
                     enemy_side = "black" if side == "white" else "white"
                     target = self.add(kind, enemy_side, 4, 4)
                     defender = self.add("R", enemy_side, 4, 2)
+                    aim(defender, 4, 4)
                     shot = Projectile(king, target)
                     shot.damage = 100
                     shot.x, shot.y = target.x, target.y
@@ -1669,6 +1864,7 @@ class CombatTests(GameTestCase):
                 self.game.paused = False
                 king = self.add("K", side, 4, 4)
                 ally = self.add("R", side, 4, 3)
+                aim(king, 4, 3)
                 shooter = self.add("Q", "black" if side == "white" else "white", 0, 0)
                 self.assertEqual(self.game.board.defenders(king), [])
                 self.assertEqual(self.game.board.armor(king), 0)
@@ -1686,6 +1882,7 @@ class CombatTests(GameTestCase):
     def test_knight_in_flight_cannot_be_defended_or_block_defense(self):
         target = self.add("R", "white", 4, 4)
         defender = self.add("R", "white", 4, 0)
+        aim(defender, 4, 4)
         knight = self.add("N", "white", 4, 2)
         self.assertNotIn(defender, self.game.board.defenders(target))
         self.assertTrue(self.game.board.move_piece(knight, (2, 3)))
@@ -1696,6 +1893,7 @@ class CombatTests(GameTestCase):
     def test_selected_piece_shows_armor_and_defender_line(self):
         target = self.add("R", "white", 4, 4)
         defender = self.add("R", "white", 4, 2)
+        aim(defender, 4, 4)
         self.game.selected = target
         texts = []
         with patch.object(self.game, "draw_fitted_text",
@@ -1740,7 +1938,8 @@ class CombatTests(GameTestCase):
     def test_hit_sound_on_armored_impact_but_not_for_projectile_in_flight(self):
         shooter = self.add("R", "black", 0, 0)
         target = self.add("R", "white", 4, 4)
-        self.add("R", "white", 4, 2)
+        defender = self.add("R", "white", 4, 2)
+        aim(defender, 4, 4)
         projectile = Projectile(shooter, target)
         self.game.projectiles = [projectile]
         with patch.object(self.game, "play_sound") as play:
@@ -2045,6 +2244,7 @@ class CombatTests(GameTestCase):
         king = self.add("K", "black", 0, 0)
         blockers = [self.add("P", "white", *square)
                     for square in ((0, 1), (1, 0), (1, 1))]
+        aim(blockers[1], 0, 1)
         self.hit_king(king)
         self.assertEqual(self.game.black_king_response["phase"], "choose")
         self.tick(5)
@@ -2076,7 +2276,7 @@ class CombatTests(GameTestCase):
             self.assertEqual(piece.speed, 120)
         self.assertEqual(PIECE_VALUES, {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 9999})
 
-    def test_fires_at_every_valid_target_for_each_piece(self):
+    def test_fires_only_in_selected_direction_for_each_piece(self):
         offsets = {
             "R": [(0, 3), (0, -3), (3, 0), (-3, 0)],
             "B": [(3, 3), (3, -3), (-3, 3), (-3, -3)],
@@ -2095,11 +2295,15 @@ class CombatTests(GameTestCase):
                 shooter = self.add(kind, "white", 3, 3)
                 shooter.cooldown = 0
                 targets = [self.add("P", "black", 3 + dr, 3 + dc) for dr, dc in directions]
-                self.game.fire_weapons()
-                self.assertCountEqual([p.target for p in self.game.projectiles], targets)
-                self.assertEqual(shooter.cooldown, shooter.fire_rate)
-                self.game.fire_weapons()
-                self.assertEqual(len(self.game.projectiles), len(targets))
+                for target in targets:
+                    aim(shooter, target.row, target.col)
+                    shooter.cooldown = 0
+                    self.game.projectiles = []
+                    self.game.fire_weapons()
+                    self.assertEqual([p.target for p in self.game.projectiles], [target])
+                    self.assertEqual(shooter.cooldown, shooter.fire_rate)
+                    self.game.fire_weapons()
+                    self.assertEqual(len(self.game.projectiles), 1)
 
     def test_sliders_block_shots_and_knight_ignores_obstacles(self):
         for kind, step in (("R", (0, 1)), ("B", (1, 1)), ("Q", (1, 1))):
@@ -2107,6 +2311,7 @@ class CombatTests(GameTestCase):
                 self.game.board.pieces = []
                 shooter = self.add(kind, "white", 3, 3)
                 dr, dc = step
+                aim(shooter, 3 + dr, 3 + dc)
                 near = self.add("P", "black", 3 + dr, 3 + dc)
                 far = self.add("P", "black", 3 + 2 * dr, 3 + 2 * dc)
                 self.assertEqual(self.game.board.shot_targets(shooter), [near])
@@ -2118,17 +2323,20 @@ class CombatTests(GameTestCase):
         knight = self.add("N", "white", 3, 3)
         self.add("P", "white", 4, 3)
         target = self.add("P", "black", 5, 4)
+        aim(knight, 5, 4)
         self.assertEqual(self.game.board.shot_targets(knight), [target])
 
     def test_black_pawn_shoots_forward_not_backward(self):
         pawn = self.add("P", "black", 3, 3)
         forward = self.add("P", "white", 4, 2)
+        aim(pawn, 4, 2)
         self.add("P", "white", 2, 2)
         self.assertEqual(self.game.board.shot_targets(pawn), [forward])
 
     def test_target_leaves_and_reenters_attack_square_during_move(self):
         shooter = self.add("R", "white", 4, 0)
         target = self.add("P", "black", 4, 3)
+        aim(shooter, 4, 3)
         shooter.cooldown = 0
         self.game.fire_weapons()
         self.assertEqual(len(self.game.projectiles), 1)
@@ -2149,6 +2357,7 @@ class CombatTests(GameTestCase):
     def test_target_enters_range_before_reaching_next_center(self):
         shooter = self.add("P", "white", 4, 3)
         target = self.add("P", "black", 2, 4)
+        aim(shooter, 3, 4)
         shooter.cooldown = 0
         self.assertTrue(self.game.board.move_piece(target, (3, 4)))
         self.game.update_pieces(.42)
@@ -2160,6 +2369,7 @@ class CombatTests(GameTestCase):
     def test_moving_blocker_changes_line_of_sight_at_square_boundary(self):
         shooter = self.add("R", "white", 4, 0)
         target = self.add("P", "black", 4, 4)
+        aim(shooter, 4, 4)
         blocker = self.add("R", "white", 3, 2)
         self.assertTrue(self.game.board.move_piece(blocker, (4, 2)))
         self.assertIn(target, self.game.board.shot_targets(shooter))
@@ -2172,6 +2382,7 @@ class CombatTests(GameTestCase):
             with self.subTest(side=side):
                 self.game.board.pieces = []
                 shooter = self.add("R", "white", 4, 0)
+                aim(shooter, 4, 5)
                 knight = self.add("N", side, 4, 2)
                 target = self.add("P", "black", 4, 5)
                 self.assertTrue(self.game.board.move_piece(knight, (2, 3)))
@@ -2212,6 +2423,7 @@ class CombatTests(GameTestCase):
             with self.subTest(endpoint=endpoint):
                 self.game.board.pieces = []
                 shooter = self.add("R", "white", 4, 0)
+                aim(shooter, 4, 2)
                 knight = self.add("N", "black", 4, 2)
                 self.assertTrue(self.game.board.move_piece(knight, (2, 3)))
                 if endpoint == "end":
@@ -2219,9 +2431,10 @@ class CombatTests(GameTestCase):
                 projectile = Projectile(shooter, knight)
                 projectile.x, projectile.y = knight.x, knight.y
                 self.game.projectiles = [projectile]
-                self.assertIn(knight, self.game.board.shot_targets(shooter)
-                              if endpoint == "start" else self.game.board.shot_targets(
-                                  self.add("R", "white", 2, 0)))
+                if endpoint == "end":
+                    shooter = self.add("R", "white", 2, 0)
+                    aim(shooter, 2, 3)
+                self.assertIn(knight, self.game.board.shot_targets(shooter))
                 self.game.update_projectiles(.01)
                 self.assertEqual(knight.hp, knight.max_hp - shooter.damage)
                 self.assertFalse(self.game.projectiles)
@@ -2241,6 +2454,7 @@ class CombatTests(GameTestCase):
         self.game.fire_weapons()
         self.assertEqual(self.game.projectiles, [projectile])
         shooter.is_moving = False
+        aim(shooter, 7, 3)
         self.game.fire_weapons()
         self.assertEqual(len(self.game.projectiles), 2)
 

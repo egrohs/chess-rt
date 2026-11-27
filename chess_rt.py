@@ -173,6 +173,23 @@ def in_bounds(row, col):
     return 0 <= row < BOARD_SIZE and 0 <= col < BOARD_SIZE
 
 
+def attack_directions(kind, side):
+    if kind == "N":
+        return KNIGHT_STEPS
+    if kind == "P":
+        forward = -1 if side == "white" else 1
+        return ((forward, -1), (forward, 1))
+    return DIRECTIONS[kind]
+
+
+def closest_direction(kind, side, dr, dc):
+    if dr == 0 and dc == 0:
+        return None
+    return max(attack_directions(kind, side),
+               key=lambda direction: (dr * direction[0] + dc * direction[1])
+               / math.hypot(*direction))
+
+
 class Piece:
     def __init__(self, kind, side, row, col):
         self.kind = kind
@@ -195,6 +212,11 @@ class Piece:
         self.automatic_move = False
         self.sound_order = None
         self.effects = {}
+        forward = -1 if side == "white" else 1
+        toward_center = (BOARD_SIZE - 1) / 2 - col
+        self.attack_direction = closest_direction(kind, side, forward,
+                                                  toward_center / (BOARD_SIZE / 2))
+        self.manual_attack_direction = False
 
     def is_airborne_knight(self):
         if self.kind != "N" or not self.is_moving or self.dest is None:
@@ -341,9 +363,16 @@ class Board:
     def move_piece(self, piece, destination, capture_destination=None):
         if not self.can_start_move(piece, destination, capture_destination):
             return False
+        if not piece.manual_attack_direction:
+            piece.attack_direction = closest_direction(piece.kind, piece.side,
+                                                       destination[0] - piece.row,
+                                                       destination[1] - piece.col)
         rook = self.castling_rook_for(piece, destination)
         if rook is not None:
             rook_destination = (piece.row, 5 if destination[1] == 6 else 3)
+            if not rook.manual_attack_direction:
+                rook.attack_direction = closest_direction(rook.kind, rook.side, 0,
+                                                          rook_destination[1] - rook.col)
             rook.dest = rook_destination
             rook.is_moving = True
             rook.has_moved = True
@@ -432,7 +461,7 @@ class Board:
             return None
         return rook
 
-    def attack_squares(self, shooter, ignore=None):
+    def attack_squares(self, shooter, ignore=None, direction=None):
         """Return attacked squares, including empty pawn diagonals and blockers."""
         if not shooter.alive:
             return []
@@ -446,9 +475,10 @@ class Board:
                       int((piece.x - BOARD_X) // CELL))
             occupied.add(square)
         squares = []
+        direction = shooter.attack_direction if direction is None else direction
         if shooter.kind in DIRECTIONS:
             limit = 1 if shooter.kind == "K" else BOARD_SIZE
-            for dr, dc in DIRECTIONS[shooter.kind]:
+            for dr, dc in (direction,):
                 for step in range(1, limit + 1):
                     r, c = row + dr * step, col + dc * step
                     if not in_bounds(r, c):
@@ -457,23 +487,22 @@ class Board:
                     if (r, c) in occupied:
                         break
         elif shooter.kind == "N":
-            for dr, dc in KNIGHT_STEPS:
+            for dr, dc in (direction,):
                 square = (row + dr, col + dc)
                 if in_bounds(*square):
                     squares.append(square)
         elif shooter.kind == "P":
-            direction = -1 if shooter.side == "white" else 1
-            for dc in (-1, 1):
-                square = (row + direction, col + dc)
-                if in_bounds(*square):
-                    squares.append(square)
+            dr, dc = direction
+            square = (row + dr, col + dc)
+            if in_bounds(*square):
+                squares.append(square)
         return squares
 
     def attacked_squares(self, friendly_side, ignore=None):
         return {square for enemy in self.living() if enemy.side != friendly_side
                 for square in self.attack_squares(enemy, ignore=ignore)}
 
-    def attack_line_pieces(self, shooter):
+    def attack_line_pieces(self, shooter, direction=None):
         """Return pieces on attack squares; sliders stop at the first blocker."""
         occupied = {}
         for piece in self.living():
@@ -483,12 +512,29 @@ class Board:
                       int((piece.x - BOARD_X) // CELL))
             occupied.setdefault(square, []).append(piece)
         targets = []
-        for square in self.attack_squares(shooter):
+        for square in self.attack_squares(shooter, direction=direction):
             targets.extend(occupied.get(square, []))
         return targets
 
     def shot_targets(self, shooter):
         return [piece for piece in self.attack_line_pieces(shooter) if piece.side != shooter.side]
+
+    def update_attack_directions(self):
+        for piece in self.living():
+            if piece.is_moving or piece.manual_attack_direction:
+                continue
+            directions = (piece.attack_direction,) + tuple(
+                direction for direction in attack_directions(piece.kind, piece.side)
+                if direction != piece.attack_direction)
+            for direction in directions:
+                previous = piece.attack_direction
+                piece.attack_direction = direction
+                targets = (target for target in self.attack_line_pieces(piece, direction)
+                           if target.side != piece.side)
+                if any(self.projectile_damage(piece.kind, piece.damage, target) > 0
+                       for target in targets):
+                    break
+                piece.attack_direction = previous
 
     def absolute_pins(self, side):
         pieces = self.living()
@@ -524,6 +570,7 @@ class Board:
                 sliders = ("Q", "B") if dr and dc else ("Q", "R")
                 if (candidate is not None
                         and any(piece.side != side and piece.kind in sliders
+                                and piece.attack_direction == (-dr, -dc)
                                 for piece in occupants)):
                     pins[candidate] = frozenset(ray)
                 break
@@ -692,6 +739,7 @@ class Game:
         self.queue_drag = None
         self.queue_scroll_timer = 0.0
         self.board_drag = None
+        self.attack_drag = None
         self.black_move_queue = []
         self.projectiles = []
         self.particles = []
@@ -793,6 +841,7 @@ class Game:
     def start_match(self):
         self.spell_setup = False
         self.spell_charges = {spell_id: 1 for spell_id in self.selected_spells}
+        self.board.update_attack_directions()
         self.metrics = MatchMetrics(self.selected_spells, self.auto_advance_enabled, self.paused)
         self.set_message("Partida preparada. ESPACO para iniciar.")
 
@@ -888,6 +937,7 @@ class Game:
                 or piece.row != (0 if piece.side == "white" else 7)):
             raise ValueError("Promocao invalida.")
         piece.kind = kind
+        piece.attack_direction = closest_direction(kind, piece.side, *piece.attack_direction)
         piece.max_hp, piece.damage, piece.projectile_speed, piece.fire_rate = PIECE_STATS[kind]
         piece.speed = PIECE_SPEEDS[kind]
         piece.hp = float(piece.max_hp)
@@ -1132,6 +1182,7 @@ class Game:
                         self.set_paused(True, "promotion")
                         self.queue_drag = None
                         self.board_drag = None
+                        self.attack_drag = None
                         self.log_open = False
             piece.landed_this_frame = False
         groups = {id(piece.move_group): piece.move_group for piece in self.board.living()
@@ -1314,6 +1365,7 @@ class Game:
             return
         self.elapsed += dt
         self.update_pieces(dt)
+        self.board.update_attack_directions()
         if self.promotion_queue:
             self.update_spell_effects(dt)
             return
@@ -1663,6 +1715,9 @@ class Game:
                 continue
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
+                    if self.attack_drag is not None:
+                        self.attack_drag = None
+                        continue
                     if self.log_open:
                         self.log_open = False
                         continue
@@ -1677,6 +1732,15 @@ class Game:
                     self.log_open = not self.log_open
                     self.queue_drag = None
                     self.board_drag = None
+                    self.attack_drag = None
+                    continue
+                if event.key == pygame.K_a and not self.log_open and self.winner is None:
+                    hovered = self.hovered_piece(pygame.mouse.get_pos())
+                    piece = hovered if hovered is not None and hovered.side == "white" else self.selected
+                    if piece is not None and piece.alive and piece.side == "white":
+                        piece.manual_attack_direction = False
+                        self.board.update_attack_directions()
+                        self.set_message("Direcao de ataque automatica.")
                     continue
                 if self.log_open and event.key in (pygame.K_UP, pygame.K_DOWN,
                                                    pygame.K_PAGEUP, pygame.K_PAGEDOWN):
@@ -1707,14 +1771,27 @@ class Game:
                 continue
             if event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 3:
-                    self.selected = None
                     self.board_drag = None
-                    self.spell_targeting = None
-                    self.spell_target = None
+                    piece = self.hovered_piece(event.pos)
+                    if piece is None:
+                        col = int((event.pos[0] - BOARD_X) // CELL)
+                        row = int((event.pos[1] - BOARD_Y) // CELL)
+                        piece = next((p for p in reversed(self.board.living())
+                                      if int((p.y - BOARD_Y) // CELL) == row
+                                      and int((p.x - BOARD_X) // CELL) == col), None)
+                    if (self.winner is None and self.spell_targeting is None
+                            and piece is not None and piece.side == "white"):
+                        self.attack_drag = {"piece": piece, "start": event.pos,
+                                            "position": event.pos, "dragging": False}
+                    else:
+                        self.selected = None
+                        self.spell_targeting = None
+                        self.spell_target = None
                 elif event.button == 1 and LOG_BUTTON_RECT.collidepoint(event.pos):
                     self.log_open = True
                     self.queue_drag = None
                     self.board_drag = None
+                    self.attack_drag = None
                 elif event.button == 1 and self.winner is None:
                     card = next((index for index, rect in enumerate(SPELL_CARD_RECTS)
                                  if rect.collidepoint(event.pos)
@@ -1740,9 +1817,32 @@ class Game:
                 start = self.board_drag["start"]
                 if math.hypot(event.pos[0] - start[0], event.pos[1] - start[1]) >= 5:
                     self.board_drag["dragging"] = True
+            if event.type == pygame.MOUSEMOTION and self.attack_drag is not None:
+                self.attack_drag["position"] = event.pos
+                start = self.attack_drag["start"]
+                if math.hypot(event.pos[0] - start[0], event.pos[1] - start[1]) >= 5:
+                    self.attack_drag["dragging"] = True
             if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                 self.handle_queue_release(event.pos)
                 self.finish_board_drag(event.pos)
+            if event.type == pygame.MOUSEBUTTONUP and event.button == 3:
+                drag = self.attack_drag
+                self.attack_drag = None
+                if (drag is not None and drag["piece"].alive
+                        and math.hypot(event.pos[0] - drag["start"][0],
+                                       event.pos[1] - drag["start"][1]) >= 5):
+                    piece = drag["piece"]
+                    direction = closest_direction(piece.kind, piece.side,
+                                                  event.pos[1] - piece.y,
+                                                  event.pos[0] - piece.x)
+                    if direction is not None:
+                        piece.attack_direction = direction
+                        piece.manual_attack_direction = True
+                        if not piece.is_moving:
+                            self.selected = piece
+                        self.set_message("Direcao de ataque manual. [A] para automatica.")
+                elif drag is not None:
+                    self.selected = None
         return True
 
     def draw_text(self, text, x, y, color=WHITE, font=None):
@@ -1798,6 +1898,16 @@ class Game:
         x, y = round(piece.x), round(piece.y)
         image = self.piece_images[(piece.side, piece.kind, piece.flash > 0)]
         self.screen.blit(image, image.get_rect(center=(x, y - 2)))
+        dr, dc = piece.attack_direction
+        length = math.hypot(dr, dc)
+        ux, uy = dc / length, dr / length
+        start = (x + ux * 28, y + uy * 28)
+        end = (x + ux * 43, y + uy * 43)
+        color = GOLD if piece.manual_attack_direction else BLUE
+        pygame.draw.line(self.screen, color, start, end, 3)
+        pygame.draw.polygon(self.screen, color, [end,
+                            (end[0] - ux * 8 - uy * 4, end[1] - uy * 8 + ux * 4),
+                            (end[0] - ux * 8 + uy * 4, end[1] - uy * 8 - ux * 4)])
         for index, spell_id in enumerate(piece.effects):
             color = {"shield": BLUE, "haste": GREEN, "silence": RED}[spell_id]
             pygame.draw.circle(self.screen, color, (x - 12 + index * 12, y - 34), 4)
@@ -1830,6 +1940,7 @@ class Game:
             f"{KIND_NAMES[piece.kind]} {side}  |  Valor: {PIECE_VALUES[piece.kind]}",
             f"HP: {piece.hp:g} / {piece.max_hp:g}  |  Dano: {piece.damage:g}",
             f"Armadura: {len(defenders) * ARMOR_PER_DEFENDER}  |  Defensores: {len(defenders)}",
+            f"Direcao de ataque: {'manual' if piece.manual_attack_direction else 'automatica'}",
             f"Dano recebido estimado: ~{self.board.incoming_damage_rate(piece):g}/s",
             f"Recarga: {max(0, piece.cooldown):.1f} s restante / {piece.fire_rate:g} s",
             f"Velocidade: {piece.speed * piece.effects.get('haste', (0, 1))[1]:g} px/s"
@@ -2217,6 +2328,10 @@ class Game:
         self.draw_board()
         for piece in self.board.living():
             self.draw_piece(piece)
+        if self.attack_drag is not None and self.attack_drag["dragging"]:
+            piece = self.attack_drag["piece"]
+            pygame.draw.line(self.screen, GOLD, (piece.x, piece.y),
+                             self.attack_drag["position"], 3)
         self.draw_move_queue()
         self.draw_board_drag()
         self.draw_effects()

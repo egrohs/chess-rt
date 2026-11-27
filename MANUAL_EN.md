@@ -42,7 +42,9 @@ Projectiles already fired continue pursuing their targets, including the king: a
 | Left-click a square | Set the selected piece's destination |
 | Left-click another white piece | Change the selection |
 | Drag from anywhere in a stationary white piece's square | Set a destination, even if occupied by an ally |
-| Right-click | Deselect |
+| Right-click | Deselect or cancel spell targeting |
+| Right-drag a white piece | Manually choose its attack and defense direction |
+| A over or with a selected white piece | Restore automatic attack direction |
 | Click an order in the panel | Cancel the pending move |
 | Drag an order in the panel | Reorder pending moves |
 | Mouse wheel over the queue or `[<]` / `[>]` buttons | Navigate pending orders |
@@ -53,7 +55,7 @@ Projectiles already fired continue pursuing their targets, including the king: a
 | Esc | Exit |
 | Promotion: click or keys 1–4 | Choose queen, rook, bishop, or knight |
 
-Pieces use traditional chess figures: ♔/♚ king, ♕/♛ queen, ♖/♜ rook, ♗/♝ bishop, ♘/♞ knight, and ♙/♟ pawn. Hover over any piece to see its HP, damage, value, armor, defenders, cooldown, speeds, and active effects without changing the selection or pausing the game. Selecting a piece highlights currently legal squares, and red lines indicate enemies in its lines of fire. The colored bar beneath each piece shows HP; the blue bar shows shot cooldown. The panel shows the game state, time, piece counts, and move order.
+Pieces use traditional chess figures: ♔/♚ king, ♕/♛ queen, ♖/♜ rook, ♗/♝ bishop, ♘/♞ knight, and ♙/♟ pawn. Hover over any piece to see its HP, damage, value, armor, defenders, cooldown, speeds, direction mode, and active effects without changing the selection or pausing the game. Each piece has an arrow showing its active direction: blue for automatic and gold for manual. Selecting a piece highlights currently legal squares, and red lines indicate enemies in its line of fire. The colored bar beneath each piece shows HP; the blue bar shows shot cooldown. The panel shows the game state, time, piece counts, and move order.
 
 The tooltip also shows estimated incoming damage per second at the piece's current position. With a white piece selected or being dragged, point to a legal, empty, unreserved square to see the estimate on arrival. It sums net damage per cooldown from enemies that are currently stationary and able to fire, accounting for line of sight, defenders, values, armor, Shield, and Silence. This is an approximate sustained rate, not a prediction of the next impact: it excludes projectiles already in flight, position changes, remaining cooldowns, effect expiration, and dangers along the path.
 
@@ -78,7 +80,7 @@ Movement is based on chess:
 | King | One square in any direction, plus castling |
 | Pawn | One empty square forward; on its first move, it can advance two empty squares. It can designate a forward diagonal occupied by an enemy |
 
-The king can only start a move to a square that is not under enemy attack. The check uses current physical positions and attack lines, including empty pawn diagonals and attacks by moving pieces. Pending orders are rechecked on execution and wait if the destination is threatened; a threat appearing after the move starts does not interrupt it. Projectiles already fired are not considered by this check and can still hit the king.
+The king can only start a move to a square that is not under enemy attack. The check uses current physical positions and active attack directions, including the pawn's selected empty diagonal and attacks by moving pieces. Pending orders are rechecked on execution and wait if the destination is threatened; a threat appearing after the move starts does not interrupt it. Projectiles already fired are not considered by this check and can still hit the king.
 
 Rooks, bishops, and queens do not pass through other pieces; they can advance to the last free square before a blocker and wait. A square occupied by an enemy can be designated as a destination according to the piece's capture pattern, but collision **does not capture or deal damage**: it blocks movement.
 
@@ -102,7 +104,7 @@ To change the sequence, drag a pending line and drop it on another queue line. T
 
 The king can move two squares toward the original rook, which moves simultaneously to the other side of the king. Kingside or queenside castling is possible if neither the king nor the corresponding rook has moved, both are stationary, and the squares between them are empty. The king's starting square, the square it passes through, and its destination must not be attacked by enemy pieces. A square crossed only by the rook may be attacked. During castling, king and rook do not block each other.
 
-Threats are checked when castling starts, using the pieces' current physical positions and attack lines, including empty pawn diagonals. Moving enemy pieces also count as threats; projectiles in flight are not considered. Because the game is in real time, a new threat can arise after castling begins.
+Threats are checked when castling starts, using the pieces' current physical positions and active attack directions, including empty pawn diagonals in the selected direction. Moving enemy pieces also count as threats; projectiles in flight are not considered. Because the game is in real time, a new threat can arise after castling begins.
 
 ### Pawn promotion
 
@@ -120,9 +122,13 @@ When moves try to reach the same square, the first to start reserves it; the oth
 
 **Stationary** pieces fire automatically when their cooldown ends and enemies are in attacking positions. Each piece's current square is determined by the physical position of its center, including during movement. When a target leaves a valid square or its line of sight is blocked, it stops receiving new shots; if it returns to a valid position, it can be attacked again. A moving piece does not fire; projectiles already launched continue toward their target even if it leaves the valid position. Cooldown continues to advance during movement.
 
+Each piece uses exactly one attack direction at a time, chosen from its legal attack patterns. Initial directions favor the center and the enemy's side of the board. Automatic pieces turn toward their movement when starting a move, and otherwise keep their current direction if it has a target they can damage. If not, they choose the first direction with a target that can take damage after armor and effects; if none exists, they keep their direction and can still shoot an enemy there even if the damage is zero. Both sides use this behavior.
+
+Right-drag a white piece toward the desired direction, including while paused or moving; the nearest direction allowed for its type is selected. This manual direction persists across moves and is not changed by automatic targeting. Press **A** while hovering over the piece or while it is selected to restore automatic targeting. Pawns choose one of their two forward diagonals; knights choose one of their eight L-shaped offsets. Promotion maps the previous direction to the closest direction available to the new piece. A future multidirectional attack tactic is not yet available.
+
 A knight can only be hit or block lines of fire at the start and end of its jump. During the journey, it cannot be targeted and does not block shots; projectiles already launched continue pursuing it but only deal damage when it reaches an endpoint of the jump.
 
-Each volley hits all available targets in the permitted directions. Projectiles and their trails have colors based on the firing piece type, the same for White and Black. The legend also appears in the combat panel.
+Each volley fires only along the active direction. Projectiles and their trails have colors based on the firing piece type, the same for White and Black. The legend also appears in the combat panel.
 
 | Piece | Shot color | Firing positions |
 |---|---|---|
@@ -137,9 +143,9 @@ For rooks, bishops, and queens, the first piece encountered blocks the line: if 
 
 ### Defense and armor
 
-A stationary piece defends each ally on one of its attack squares, following the same line-of-sight and blocking rules as shots. **The king is the only piece that cannot be defended and never receives armor**, but it can defend its allies while stationary. Pawns defend only on forward diagonals; knights ignore obstacles. Moving pieces do not defend, just as they do not fire; a knight in mid-jump cannot be defended or block lines. Squares are determined by current physical positions, and defense is recalculated at impact.
+A stationary piece defends allies only along its active attack direction, following the same line-of-sight and blocking rules as shots. **The king is the only piece that cannot be defended and never receives armor**, but it can defend its allies while stationary. Pawns defend only on their selected forward diagonal; knights ignore obstacles. Moving pieces do not defend, just as they do not fire; a knight in mid-jump cannot be defended or block lines. Squares are determined by current physical positions, and defense is recalculated at impact.
 
-An absolutely pinned piece—one between its king and an enemy rook, bishop, or queen that would otherwise attack the king—provides armor only to allies on the line between the king and the pinning piece. This models whether it could capture on that square without exposing its king; the pin does not prevent it from firing or moving in this game. Relative pins against other pieces do not affect armor. Moving pieces can block or create pins according to their current positions, and a knight in mid-jump does not block the line.
+An absolutely pinned piece—one between its king and an enemy rook, bishop, or queen facing it that would otherwise attack the king—provides armor only to allies on the line between the king and the pinning piece. This models whether it could capture on that square without exposing its king; the pin does not prevent it from firing or moving in this game. Relative pins against other pieces do not affect armor. Moving pieces can block or create pins according to their current positions, and a knight in mid-jump does not block the line.
 
 Each defender grants **13 armor**, reducing the damage of **each** incoming projectile to a minimum of zero. Armor is not consumed. When the attacker has a lower value than the target, its projectile ignores all armor and deals normal damage; for example, a bishop damages a defended queen.
 

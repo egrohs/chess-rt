@@ -15,6 +15,8 @@ The game code is in `chess_rt.py`; piece attributes are loaded from `assets/piec
 
 Before the game, choose up to three spell cards, each with one use. Diversion moves an enemy piece to a legal square; Shield, Haste, and Silence apply temporary effects. Use cards through the panel or **F1–F3**, including while paused. Their parameters are in `assets/spells.csv`; see the manual for rules and targets.
 
+Each piece attacks and defends in one active direction. Automatic targeting keeps a useful direction or turns toward a target it can damage; right-drag a white piece to set its direction manually, and press **A** over it or while it is selected to restore automatic targeting. Blue arrows indicate automatic directions and gold arrows indicate manual ones.
+
 The pre-game menu also lets you disable automatic advance after a kill for both sides. It is enabled by default and resets to enabled when restarting.
 
 When the white king takes damage and survives, the game pauses without clearing orders or interrupting moves. Press **Space** to resume, with or without issuing new orders. Each subsequent damaging hit pauses the game again. Damage to the black king does not pause the game; the AI automatically prepares its response.
@@ -36,7 +38,9 @@ When a white pawn reaches the last rank, choose its promotion in the menu; play 
 | **VER TUDO [L]** in the panel | Open the complete log |
 | Left click | Select a piece or choose a destination |
 | Drag from a white piece's square | Choose a destination, including a square occupied by an ally |
-| Right click | Clear selection |
+| Right click | Clear selection or cancel spell targeting |
+| Right-drag a white piece | Set its attack and defense direction |
+| A over or with a selected white piece | Restore automatic attack direction |
 | Click an order in the panel | Cancel a pending move |
 | Drag an order in the panel | Reorder pending moves |
 | Mouse wheel over the queue or `[<]` / `[>]` | Navigate the queue |
