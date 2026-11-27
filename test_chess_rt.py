@@ -317,6 +317,70 @@ class SpellTests(GameTestCase):
                     load_spells(path)
 
 
+class DamageForecastTests(GameTestCase):
+    def test_forecast_sums_firing_rates_and_shares_damage_rules(self):
+        target = self.add("Q", "white", 4, 4)
+        first = self.add("R", "black", 4, 0)
+        second = self.add("B", "black", 1, 1)
+        first.fire_rate = 2
+        second.fire_rate = .5
+        self.add("R", "white", 4, 3)
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 26)
+        first.x, first.y = cell_center(4, 5)
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 32.5)
+        target.effects["shield"] = (5, .5)
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 16.25)
+        second.effects["silence"] = (5, 1)
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 3.25)
+        first.is_moving = True
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 0)
+
+    def test_armor_comparison_and_king_damage_rule(self):
+        target = self.add("Q", "white", 4, 4)
+        defender = self.add("R", "white", 4, 3)
+        shooter = self.add("Q", "black", 4, 7)
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 0)
+        shooter.kind = "B"
+        shooter.x, shooter.y = cell_center(1, 1)
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 13)
+        shooter.kind = "K"
+        shooter.damage = 100
+        shooter.x, shooter.y = cell_center(3, 4)
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 0)
+        defender.alive = False
+        self.assertEqual(self.game.board.incoming_damage_rate(target), 100)
+
+    def test_forecast_relocates_piece_and_defenders_without_changing_state(self):
+        target = self.add("R", "white", 4, 4)
+        self.add("R", "white", 5, 0)
+        self.add("R", "black", 0, 5)
+        old = (target.row, target.col, target.x, target.y, target.is_moving)
+        self.assertEqual(self.game.board.damage_rate_at(target, (5, 5)), 0)
+        self.assertEqual(self.game.board.damage_rate_at(target, (3, 5)), 13)
+        self.assertEqual((target.row, target.col, target.x, target.y, target.is_moving), old)
+
+    def test_castling_forecast_accounts_for_rook_new_position(self):
+        king = self.add("K", "white", 7, 4)
+        rook = self.add("R", "white", 7, 7)
+        self.add("R", "black", 7, 0)
+        self.assertEqual(self.game.board.damage_rate_at(king, (7, 6)), 0)
+        self.assertEqual((rook.row, rook.col, rook.x, rook.y),
+                         (7, 7, *cell_center(7, 7)))
+
+    def test_destination_hover_and_drag_display_forecast(self):
+        target = self.add("R", "white", 4, 4)
+        self.add("R", "black", 0, 5)
+        self.game.selected = target
+        with patch.object(self.game, "draw_text") as draw:
+            self.game.draw_piece_tooltip(cell_center(4, 5))
+            self.assertTrue(any("~13" in call.args[0] for call in draw.call_args_list))
+        self.game.selected = None
+        self.game.board_drag = {"piece": target, "dragging": True}
+        with patch.object(self.game, "draw_text") as draw:
+            self.game.draw_piece_tooltip(cell_center(4, 5))
+            self.assertTrue(any("~13" in call.args[0] for call in draw.call_args_list))
+
+
 class PieceTooltipTests(GameTestCase):
     def test_hover_detects_both_sides_and_tracks_moving_piece(self):
         white = self.add("R", "white", 7, 0)
@@ -385,7 +449,7 @@ class PieceTooltipTests(GameTestCase):
             self.game.promotion_queue = [piece]
             self.game.draw_piece_tooltip(position)
             self.game.promotion_queue = []
-            self.game.board_drag = {"dragging": True}
+            self.game.board_drag = {"piece": piece, "dragging": True}
             self.game.draw_piece_tooltip(position)
             draw_text.assert_not_called()
 

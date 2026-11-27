@@ -496,6 +496,45 @@ class Board:
     def armor(self, target):
         return len(self.defenders(target)) * ARMOR_PER_DEFENDER
 
+    def projectile_damage(self, owner_kind, damage, target, armor=None):
+        if armor is None:
+            armor = self.armor(target)
+        if owner_kind == "K" and armor > 0:
+            damage = 0
+        elif PIECE_VALUES[owner_kind] >= PIECE_VALUES[target.kind]:
+            damage = max(0, damage - armor)
+        if "shield" in target.effects:
+            damage *= 1 - target.effects["shield"][1]
+        return damage
+
+    def incoming_damage_rate(self, target):
+        armor = self.armor(target)
+        total = 0.0
+        for enemy in self.living():
+            if (enemy.side == target.side or enemy.is_moving
+                    or "silence" in enemy.effects or target not in self.shot_targets(enemy)):
+                continue
+            total += self.projectile_damage(enemy.kind, enemy.damage, target, armor) / enemy.fire_rate
+        return total
+
+    def damage_rate_at(self, piece, destination):
+        old = piece.row, piece.col, piece.x, piece.y, piece.is_moving
+        rook = self.castling_rook_for(piece, destination)
+        rook_old = None
+        try:
+            piece.row, piece.col = destination
+            piece.x, piece.y = cell_center(*destination)
+            piece.is_moving = False
+            if rook is not None:
+                rook_old = rook.row, rook.col, rook.x, rook.y
+                rook.col = 5 if destination[1] == 6 else 3
+                rook.x, rook.y = cell_center(rook.row, rook.col)
+            return self.incoming_damage_rate(piece)
+        finally:
+            piece.row, piece.col, piece.x, piece.y, piece.is_moving = old
+            if rook_old is not None:
+                rook.row, rook.col, rook.x, rook.y = rook_old
+
 
 class Game:
     def __init__(self):
@@ -1060,14 +1099,8 @@ class Game:
                 continue
             if distance <= max(travel, target.radius + 3):
                 self.play_sound("hit")
-                armor = self.board.armor(target)
-                damage = projectile.damage
-                if projectile.owner_kind == "K" and armor > 0:
-                    damage = 0
-                elif PIECE_VALUES[projectile.owner_kind] >= PIECE_VALUES[target.kind]:
-                    damage = max(0, damage - armor)
-                if "shield" in target.effects:
-                    damage *= 1 - target.effects["shield"][1]
+                damage = self.board.projectile_damage(projectile.owner_kind,
+                                                      projectile.damage, target)
                 target.hp -= damage
                 target.flash = 0.16
                 for _ in range(5):
@@ -1712,6 +1745,7 @@ class Game:
             f"{KIND_NAMES[piece.kind]} {side}  |  Valor: {PIECE_VALUES[piece.kind]}",
             f"HP: {piece.hp:g} / {piece.max_hp:g}  |  Dano: {piece.damage:g}",
             f"Armadura: {len(defenders) * ARMOR_PER_DEFENDER}  |  Defensores: {len(defenders)}",
+            f"Dano recebido estimado: ~{self.board.incoming_damage_rate(piece):g}/s",
             f"Recarga: {max(0, piece.cooldown):.1f} s restante / {piece.fire_rate:g} s",
             f"Velocidade: {piece.speed * piece.effects.get('haste', (0, 1))[1]:g} px/s"
             f"  |  Tiro: {piece.projectile_speed:g} px/s",
@@ -1736,13 +1770,34 @@ class Game:
     def draw_piece_tooltip(self, position):
         if self.spell_setup or self.log_open or self.promotion_queue or self.winner:
             return
-        if ((self.board_drag is not None and self.board_drag["dragging"])
-                or (self.queue_drag is not None and self.queue_drag["dragging"])):
+        if self.queue_drag is not None and self.queue_drag["dragging"]:
             return
-        piece = self.hovered_piece(position)
-        if piece is None:
-            return
-        lines = self.piece_info_lines(piece)
+        dragging = self.board_drag is not None and self.board_drag["dragging"]
+        selected = (self.board_drag["piece"] if dragging else
+                    self.selected if self.spell_targeting is None else None)
+        row = int((position[1] - BOARD_Y) // CELL)
+        col = int((position[0] - BOARD_X) // CELL)
+        destination = (row, col)
+        if (selected is not None and selected.alive and not selected.is_moving
+                and in_bounds(row, col)
+                and destination != (selected.row, selected.col)
+                and destination in self.board.legal_moves(selected)
+                and self.board.at(row, col, ignore=selected) is None
+                and not any(p is not selected
+                            and (int((p.y - BOARD_Y) // CELL), int((p.x - BOARD_X) // CELL))
+                            == destination for p in self.board.living())
+                and self.board.can_start_move(selected, destination)):
+            rate = self.board.damage_rate_at(selected, destination)
+            lines = [f"Casa {self.square_name(row, col)}: dano estimado",
+                     f"Recebera ~{rate:g} de dano/s ao chegar",
+                     "Ameacas e efeitos atuais; tiros em voo nao incluidos"]
+        else:
+            if dragging:
+                return
+            piece = self.hovered_piece(position)
+            if piece is None:
+                return
+            lines = self.piece_info_lines(piece)
         padding = 10
         line_height = self.small_font.get_linesize() + 3
         width = max(self.small_font.size(line)[0] for line in lines) + padding * 2
