@@ -153,7 +153,11 @@ O CSV tem uma linha para cada tipo: `K` (rei), `Q` (rainha), `R` (torre), `B` (b
 
 ### Avanço após o último golpe
 
+No menu antes da partida, a opção **Avanço automático após abate (ambos)** começa ativada. Clique nela ou pressione **A** para desativá-la ou reativá-la; a configuração vale para as brancas e para a IA durante toda a partida. Ao reiniciar, ela volta a ficar ativada.
+
 Quando um projétil reduz o HP de uma peça a zero, ela é destruída. Se a peça que disparou ainda estiver viva e a partida não tiver terminado, ela recebe uma ordem automática para avançar até a casa onde o alvo foi destruído. Essa ordem tem prioridade sobre ordens manuais, tanto para as brancas quanto para as pretas; avanços por abate aguardam pela ordem em que foram criados.
+
+Com a opção desativada, o abate acontece normalmente, mas nenhuma ordem automática de avanço é criada para qualquer dos lados.
 
 O avanço não interrompe um deslocamento em curso e ocorre com a velocidade normal, sem teleporte, usando movimentos da peça; pode exigir mais de um deslocamento. O peão pode entrar diagonalmente na casa vazia do alvo abatido. Se não houver rota ou a casa estiver ocupada, a ordem continua aguardando, enquanto outras peças podem executar ordens disponíveis. Uma ordem manual da mesma peça pode ser descartada se o avanço prioritário alterar sua origem e torná-la incompatível.
 

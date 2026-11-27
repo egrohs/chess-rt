@@ -32,6 +32,7 @@ PROMOTION_BOXES = tuple(pygame.Rect(BOARD_X + 135 + index * 135,
                         for index in range(4))
 SPELL_MENU_ROWS = tuple(pygame.Rect(BOARD_X + 140, BOARD_Y + 210 + index * 75, 520, 66)
                         for index in range(4))
+AUTO_ADVANCE_RECT = pygame.Rect(BOARD_X + 140, BOARD_Y + 505, 520, 26)
 SPELL_START_RECT = pygame.Rect(BOARD_X + 300, BOARD_Y + 535, 200, 45)
 SPELL_CARD_RECTS = tuple(pygame.Rect(PANEL_X + 12 + index * 106, 690, 101, 25)
                          for index in range(3))
@@ -533,6 +534,7 @@ class Game:
         self.message = "Selecione uma peca branca e escolha uma casa."
         self.message_timer = 5.0
         self.spell_setup = True
+        self.auto_advance_enabled = True
         self.selected_spells = []
         self.spell_charges = {}
         self.spell_targeting = None
@@ -1078,7 +1080,7 @@ class Game:
                                    f"{self.describe_piece(target)} em {self.square_name(row, col)}")
                     self.remove_piece(target)
                     shooter = projectile.owner
-                    if shooter.alive and self.winner is None:
+                    if shooter.alive and self.winner is None and self.auto_advance_enabled:
                         self.enqueue_capture_advance(shooter, (row, col))
                     if self.winner:
                         break
@@ -1514,11 +1516,15 @@ class Game:
                         return False
                     if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                         self.start_match()
+                    elif event.key == pygame.K_a:
+                        self.auto_advance_enabled = not self.auto_advance_enabled
                     elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
                         self.toggle_spell_setup(list(SPELLS)[event.key - pygame.K_1])
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     if SPELL_START_RECT.collidepoint(event.pos):
                         self.start_match()
+                    elif AUTO_ADVANCE_RECT.collidepoint(event.pos):
+                        self.auto_advance_enabled = not self.auto_advance_enabled
                     else:
                         for spell_id, rect in zip(SPELLS, SPELL_MENU_ROWS):
                             if rect.collidepoint(event.pos):
@@ -2048,7 +2054,7 @@ class Game:
         rect = pygame.Rect(BOARD_X + 110, BOARD_Y + 120, 580, 500)
         pygame.draw.rect(self.screen, PANEL, rect, border_radius=12)
         pygame.draw.rect(self.screen, BLUE, rect, 2, border_radius=12)
-        self.draw_text("ESCOLHA SUAS MAGIAS", rect.x + 24, rect.y + 20, GOLD, self.font)
+        self.draw_text("PREPARACAO DA PARTIDA", rect.x + 24, rect.y + 20, GOLD, self.font)
         self.draw_text(f"Escolha ate 3 cartas ({len(self.selected_spells)}/3); 1 uso de cada.",
                        rect.x + 24, rect.y + 50, WHITE, self.small_font)
         for index, (spell_id, card) in enumerate(zip(SPELLS, SPELL_MENU_ROWS), 1):
@@ -2069,6 +2075,11 @@ class Game:
             else:
                 details = ""
             self.draw_text(details, card.right - 105, card.y + 12, BLUE, self.small_font)
+        pygame.draw.rect(self.screen, (38, 44, 56), AUTO_ADVANCE_RECT, border_radius=4)
+        checked = "X" if self.auto_advance_enabled else " "
+        self.draw_text(f"[{checked}] Avanco automatico apos abate (ambos) [A]",
+                       AUTO_ADVANCE_RECT.x + 10, AUTO_ADVANCE_RECT.y + 5,
+                       WHITE, self.small_font)
         pygame.draw.rect(self.screen, (48, 93, 70), SPELL_START_RECT, border_radius=6)
         self.draw_text("INICIAR [ENTER]", SPELL_START_RECT.x + 30,
                        SPELL_START_RECT.y + 12, WHITE, self.font)

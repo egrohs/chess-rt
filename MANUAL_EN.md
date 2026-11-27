@@ -151,7 +151,11 @@ The CSV has one row per type: `K` (king), `Q` (queen), `R` (rook), `B` (bishop),
 
 ### Advance after the final hit
 
+In the pre-game menu, **Avanco automatico apos abate (ambos)** (automatic advance after a kill, both sides) is enabled by default. Click it or press **A** to toggle it; the setting applies to White and the AI throughout the game. Restarting enables it again.
+
 When a projectile reduces a piece's HP to zero, it is destroyed. If the firing piece is still alive and the game has not ended, it receives an automatic order to advance to the square where the target was destroyed. This order has priority over manual orders for both White and Black; advances after kills wait in the order they were created.
+
+When the option is disabled, the kill happens normally, but neither side receives an automatic advance order.
 
 The advance does not interrupt movement in progress and occurs at normal speed, without teleportation, using the piece's movements; it may require multiple movements. A pawn can enter the defeated target's empty square diagonally. If there is no route or the square is occupied, the order continues waiting while other pieces can execute available orders. A manual order for the same piece may be discarded if the priority advance changes its origin and makes the order incompatible.
 

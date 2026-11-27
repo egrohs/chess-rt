@@ -15,7 +15,7 @@ from chess_rt import (
     QUEUE_NAV_Y, QUEUE_ROW_HEIGHT, WIDTH, KINDS, PROJECTILE_COLORS,
     LIGHT_SQUARE, DARK_SQUARE, LOG_BUTTON_RECT, LOG_CLOSE_RECT, LOG_PREVIEW_ROWS,
     BOARD_X, BOARD_Y, CELL, PROMOTION_BOXES, PIECE_STATS, PIECE_SPEEDS, PIECE_VALUES,
-    load_piece_stats, load_spells, SPELLS, SPELL_MENU_ROWS, SPELL_START_RECT,
+    load_piece_stats, load_spells, SPELLS, SPELL_MENU_ROWS, SPELL_START_RECT, AUTO_ADVANCE_RECT,
     SPELL_CARD_RECTS,
 )
 
@@ -153,6 +153,23 @@ class SpellTests(GameTestCase):
         self.assertFalse(self.game.spell_setup)
         self.assertTrue(self.game.paused)
         self.assertEqual(list(self.game.spell_charges.values()), [1, 1, 1])
+
+    def test_auto_advance_setup_toggle_and_restart(self):
+        self.game.spell_setup = True
+        self.assertTrue(self.game.auto_advance_enabled)
+        self.click_panel(AUTO_ADVANCE_RECT.center)
+        self.assertFalse(self.game.auto_advance_enabled)
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a))
+        self.game.handle_events()
+        self.assertTrue(self.game.auto_advance_enabled)
+        self.click_panel(AUTO_ADVANCE_RECT.center)
+        self.click_panel(SPELL_START_RECT.center)
+        self.assertFalse(self.game.auto_advance_enabled)
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r))
+        self.game.handle_events()
+        self.assertTrue(self.game.spell_setup)
+        self.assertTrue(self.game.auto_advance_enabled)
 
     def test_hotkey_cast_and_restart_returns_to_setup(self):
         piece = self.add("R", "white", 4, 4)
@@ -796,6 +813,30 @@ class MovementTests(GameTestCase):
         self.tick(70)
         self.assertEqual((rook.row, rook.col), (7, 4))
         self.assertFalse(self.game.move_queue)
+
+    def test_auto_advance_setting_applies_to_kills_by_both_sides(self):
+        for enabled in (True, False):
+            for side in ("white", "black"):
+                with self.subTest(enabled=enabled, side=side):
+                    self.game.board.pieces = []
+                    self.game.move_queue = []
+                    self.game.black_move_queue = []
+                    self.game.auto_advance_enabled = enabled
+                    shooter = self.add("R", side, 4, 0)
+                    enemy_side = "black" if side == "white" else "white"
+                    victim = self.add("P", enemy_side, 4, 3)
+                    victim.hp = 1
+                    manual = (shooter, (3, 0), False)
+                    queue = self.game.move_queue if side == "white" else self.game.black_move_queue
+                    queue.append(manual)
+                    shot = Projectile(shooter, victim)
+                    shot.x, shot.y = victim.x, victim.y
+                    self.game.projectiles = [shot]
+                    self.game.update_projectiles(.01)
+                    self.assertFalse(victim.alive)
+                    self.assertEqual(queue, ([(shooter, (4, 3), True), manual]
+                                             if enabled else [manual]))
+                    self.assertTrue(any("abateu" in entry for entry in self.game.game_log))
 
     def test_capture_advance_priority_waits_for_active_move_without_teleport(self):
         active = self.add("R", "white", 7, 0)

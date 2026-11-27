@@ -15,6 +15,8 @@ The game code is in `chess_rt.py`; piece attributes are loaded from `assets/piec
 
 Before the game, choose up to three spell cards, each with one use. Diversion moves an enemy piece to a legal square; Shield, Haste, and Silence apply temporary effects. Use cards through the panel or **F1–F3**, including while paused. Their parameters are in `assets/spells.csv`; see the manual for rules and targets.
 
+The pre-game menu also lets you disable automatic advance after a kill for both sides. It is enabled by default and resets to enabled when restarting.
+
 When the white king takes damage, the game pauses and clears White's pending orders. Prepare an escape or free a square if the king is surrounded, then press **Space**. Damage to the black king does not pause the game; the AI automatically prepares its response.
 
 Kings only start moves to unattacked squares; an order waits if its destination comes under attack before execution. New threats do not interrupt moves already in progress, and projectiles already fired remain dangerous.
@@ -77,6 +79,12 @@ Puzzle
 Free to play
 Fantasy
 Combat?
+Grid-Based Movement
+Top-Down Shooter
+Board Game
+Auto Battler
+Difficult?
+Replay Value
 
 ## TODO
 
@@ -99,3 +107,16 @@ Balancing: start with the same HP, movement speed, and shot speed for all pieces
 1. Avoid deadlocks when competing for squares. Currently the first piece reserves the destination, but the other can wait indefinitely after the square is occupied. A retreat or diversion rule after a few seconds could improve flow.
 2. Review automatic advance after a kill. Priority makes the last hit rewarding, but can lead a piece into a dangerous position and invalidate planned orders. Being able to cancel the advance—as already possible in the queue—is important; an option to disable it per piece would provide more control.
 3. Differentiate the roles of pieces more clearly. For example, rooks could have greater range and slower reloads; knights, mobility and ambush damage; pawns, less individual damage but greater efficiency together. This would make piece choice as important as positioning.
+
+Opção de começar partidas com esquadrões menores (ex: estilo Into the Breach ou cenários assimétricos de 6 a 8 peças por lado e ou tabuleiros menores) torna cada decisão muito mais legível e letal do que o tabuleiro cheio de 32 peças.
+
+Para evitar o camping, uma mecânica de Controle do Centro (gerar energia ou bônus apenas ocupando d4, e4, d5, e5) ou projéteis com alcance limitado para certas peças força os jogadores a avançarem.
+
+Talvez, limitar a frequência de pausa (ex: cooldown curto de 1.5s entre pausas) ou dar comandos de fila (waypoints) incentiva o jogador a planejar sequências de 2 a 3 segundos em vez de pausar a cada frame.
+
+Ataque descoberto: O efeito no jogo: No exato frame em que o Peão sai da linha de visão da Torre, a Torre ganha um Disparo de Emboscada instantâneo (zera o cooldown de tiro na hora + projétil crítico com +50% de velocidade).
+
+Cravada: A peça da frente recebe o status "Cravada": sua velocidade de deslocamento cai pela metade (ou ela não pode sair daquela linha sem sofrer um disparo de oportunidade imediato). Além disso, projéteis que atingem uma peça cravada causam dano residual na peça valiosa logo atrás.
+
+E se invez de atirar em todas as direções, o player pudesse escolher um alvo?
+Ataque duplo: Em vez de escolher apenas um alvo e esperar o cooldown para o próximo, a peça executa um Disparo Simultâneo (Multishot), atirando nos dois alvos ao mesmo tempo com a mesma recarga.
