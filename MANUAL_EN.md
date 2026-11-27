@@ -1,5 +1,17 @@
 # Rules Manual
 
+## Quick start
+
+You play **White** against the computer. Most movement rules follow chess, but there are no turns: pieces fight in real time. Win by reducing the black king's HP to zero; protect your own king.
+
+1. In the pre-game menu, keep the default position, optionally choose up to three spell cards, and click **INICIAR** or press **Enter**.
+2. The game starts paused. **Left-click** a white piece and then a destination, or drag the piece to its destination. Press **Space** to start; press it again whenever you want to pause and plan.
+3. Stationary pieces automatically fire in the direction shown by their arrow. **Right-drag** a white piece to change that direction; press **A** while hovering over it or while it is selected to return to automatic targeting. Moving pieces cannot fire.
+4. Pieces lose HP from projectiles rather than being captured by moving onto them. Allied defenders can reduce damage. Hover over a piece or a selected piece's valid destination to see estimated incoming damage.
+5. If your king takes damage, the game pauses without clearing orders. Adjust your plan if you wish, then press **Space** to continue. Use selected spell cards from the panel or with **F1–F3**.
+
+The remaining sections explain movement, defenses, spell cards, and other rules in detail.
+
 ## Objective and pace of play
 
 The player controls **White**; the computer controls **Black**. By default, each side starts with the traditional 16 pieces on an 8 × 8 board; the starting position can be changed in the pre-game menu. Destroy the black king to win; if the white king is destroyed, the game ends in defeat.
