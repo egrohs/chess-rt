@@ -1,9 +1,12 @@
 import csv
+import json
 import math
 import random
 import sys
+import time
 import warnings
 from collections import deque
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pygame
@@ -37,6 +40,7 @@ SPELL_START_RECT = pygame.Rect(BOARD_X + 300, BOARD_Y + 535, 200, 45)
 SPELL_CARD_RECTS = tuple(pygame.Rect(PANEL_X + 12 + index * 106, 690, 101, 25)
                          for index in range(3))
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+MATCH_LOG_PATH = Path(__file__).resolve().parent / "logs" / "matches.jsonl"
 SFX_DIR = ASSETS_DIR / "sfx"
 SFX_FILES = {"move": "move.mp3", "capture": "capture.mp3", "hit": "arrow.mp3",
              "checkmate": "Checkmate.mp3"}
@@ -536,8 +540,94 @@ class Board:
                 rook.row, rook.col, rook.x, rook.y = rook_old
 
 
+class MatchMetrics:
+    def __init__(self, spells, auto_advance, paused):
+        self.started_at = datetime.now(timezone.utc).isoformat()
+        self.start_time = time.monotonic()
+        self.pause_started = self.start_time if paused else None
+        self.pause_reason = "initial" if paused else None
+        self.pauses = []
+        self.spells = list(spells)
+        self.auto_advance = auto_advance
+        self.clicks = {"left": 0, "middle": 0, "right": 0, "other": 0}
+        self.shots = {"white": 0, "black": 0}
+        self.hits = {"white": 0, "black": 0}
+        self.damage = {"white": 0.0, "black": 0.0}
+        self.moves = {"white": 0, "black": 0}
+        self.promotions = {"white": 0, "black": 0}
+        self.spells_used = {}
+        self.deaths = []
+        self.saved = False
+        self.final_record = None
+
+    def pause_change(self, paused, reason):
+        now = time.monotonic()
+        if paused and self.pause_started is None:
+            self.pause_started, self.pause_reason = now, reason
+        elif not paused and self.pause_started is not None:
+            self.pauses.append({"reason": self.pause_reason,
+                                "seconds": max(0.0, now - self.pause_started)})
+            self.pause_started, self.pause_reason = None, None
+
+    def snapshot(self, game, result, end_reason):
+        now = time.monotonic()
+        pauses = list(self.pauses)
+        if self.pause_started is not None:
+            pauses.append({"reason": self.pause_reason,
+                           "seconds": max(0.0, now - self.pause_started)})
+        durations = [pause["seconds"] for pause in pauses]
+        return {
+            "schema_version": 1,
+            "started_at_utc": self.started_at,
+            "ended_at_utc": datetime.now(timezone.utc).isoformat(),
+            "result": result,
+            "end_reason": end_reason,
+            "game_seconds": game.elapsed,
+            "wall_seconds": max(0.0, now - self.start_time),
+            "clicks": self.clicks,
+            "pause_count": len(pauses),
+            "pause_average_seconds": sum(durations) / len(durations) if durations else 0,
+            "pause_max_seconds": max(durations, default=0),
+            "pauses": pauses,
+            "shots_fired": self.shots,
+            "projectile_hits": self.hits,
+            "damage_dealt": self.damage,
+            "completed_move_steps": self.moves,
+            "promotions": self.promotions,
+            "selected_spells": self.spells,
+            "spells_used": self.spells_used,
+            "auto_advance_enabled": self.auto_advance,
+            "deaths": self.deaths,
+            "surviving_pieces": {side: sum(p.side == side for p in game.board.living())
+                                 for side in ("white", "black")},
+            "piece_stats": {kind: {"hp": PIECE_STATS[kind][0],
+                                   "damage": PIECE_STATS[kind][1],
+                                   "projectile_speed": PIECE_STATS[kind][2],
+                                   "cooldown": PIECE_STATS[kind][3],
+                                   "movement_speed": PIECE_SPEEDS[kind],
+                                   "value": PIECE_VALUES[kind]} for kind in KINDS},
+            "spell_config": SPELLS,
+        }
+
+
 class Game:
+    @property
+    def paused(self):
+        return self._paused
+
+    @paused.setter
+    def paused(self, value):
+        self.set_paused(value, "manual")
+
+    def set_paused(self, value, reason):
+        metrics = getattr(self, "metrics", None)
+        if metrics is not None and not metrics.saved and value != self._paused:
+            metrics.pause_change(value, reason)
+        self._paused = value
+
     def __init__(self):
+        self.metrics = None
+        self._paused = True
         pygame.init()
         pygame.display.set_caption("Xadrez Tatico RTwP")
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
@@ -659,7 +749,24 @@ class Game:
     def start_match(self):
         self.spell_setup = False
         self.spell_charges = {spell_id: 1 for spell_id in self.selected_spells}
+        self.metrics = MatchMetrics(self.selected_spells, self.auto_advance_enabled, self.paused)
         self.set_message("Partida preparada. ESPACO para iniciar.")
+
+    def save_match_metrics(self, result, reason):
+        if self.metrics is None or self.metrics.saved:
+            return
+        if self.metrics.final_record is None:
+            self.metrics.final_record = json.dumps(self.metrics.snapshot(self, result, reason),
+                                                   ensure_ascii=False, allow_nan=False)
+        try:
+            MATCH_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with MATCH_LOG_PATH.open("a", encoding="utf-8") as file:
+                file.write(self.metrics.final_record + "\n")
+        except OSError as exc:
+            warnings.warn(f"Nao foi possivel salvar metricas ({MATCH_LOG_PATH}): {exc}",
+                          RuntimeWarning)
+            return
+        self.metrics.saved = True
 
     def select_spell(self, spell_id):
         if self.spell_charges.get(spell_id, 0) <= 0:
@@ -715,6 +822,8 @@ class Game:
             self.finish_spell(spell_id, piece)
 
     def finish_spell(self, spell_id, piece):
+        if self.metrics is not None and not self.metrics.saved:
+            self.metrics.spells_used[spell_id] = self.metrics.spells_used.get(spell_id, 0) + 1
         self.spell_charges[spell_id] -= 1
         self.spell_targeting = None
         self.spell_target = None
@@ -741,6 +850,8 @@ class Game:
         piece.cooldown = 0.0
         piece.flash = 0.0
         piece.effects.clear()
+        if self.metrics is not None and not self.metrics.saved:
+            self.metrics.promotions[piece.side] += 1
         side = "branco" if piece.side == "white" else "preto"
         self.log_event(f"Peao {side} "
                        f"promovido a {KIND_NAMES[kind]} em {self.square_name(piece.row, piece.col)}")
@@ -824,7 +935,7 @@ class Game:
         self.queue_drag = None
         self.board_drag = None
         self.queue_offset = 0
-        self.paused = True
+        self.set_paused(True, "king_damage")
         self.king_alert = {"king": king, "phase": "choose", "piece": None,
                            "destination": None}
         self.selected = None
@@ -890,7 +1001,7 @@ class Game:
             alert = self.pending_king_alerts.pop()
             if alert["king"].alive:
                 self.king_alert = alert
-                self.paused = True
+                self.set_paused(True, "king_response")
                 self.set_message("Rei sob ataque: conclua a outra resposta.")
                 return False
         return True
@@ -918,7 +1029,7 @@ class Game:
                 queue[:] = [order for order in queue
                             if not (order[0] is piece and order[1] == destination)]
         alert.update(phase="choose", piece=None, destination=None)
-        self.paused = True
+        self.set_paused(True, "king_response")
         self.set_message("Rei sob ataque: prepare uma fuga.")
 
     def update_black_king_response(self):
@@ -953,11 +1064,17 @@ class Game:
     def square_name(row, col):
         return f"{chr(ord('a') + col)}{8 - row}"
 
-    def remove_piece(self, piece, impact=True):
+    def remove_piece(self, piece, impact=True, cause="other", attacker=None):
         if not piece.alive:
             return
         piece.alive = False
         piece.is_moving = False
+        if self.metrics is not None and not self.metrics.saved:
+            self.metrics.deaths.append({"side": piece.side, "piece": piece.kind,
+                                        "cause": cause, "attacker_side": attacker.owner.side
+                                        if attacker else None,
+                                        "attacker_piece": attacker.owner_kind if attacker else None,
+                                        "game_seconds": self.elapsed})
         if impact:
             color = RED if piece.side == "white" else BLUE
             for _ in range(18):
@@ -967,6 +1084,8 @@ class Game:
             self.winner = "black" if piece.side == "white" else "white"
             self.selected = None
             self.play_sound("checkmate")
+            self.save_match_metrics("victory" if self.winner == "white" else "defeat",
+                                    "king_destroyed")
         elif impact:
             self.play_sound("capture")
 
@@ -1037,6 +1156,8 @@ class Game:
                 origin = self.square_name(piece.row, piece.col)
                 destination = self.square_name(*piece.dest)
                 self.log_event(f"{self.describe_piece(piece)}: {origin} -> {destination}")
+                if self.metrics is not None and not self.metrics.saved:
+                    self.metrics.moves[piece.side] += 1
                 order = piece.sound_order
                 queue = self.move_queue if piece.side == "white" else self.black_move_queue
                 if (order is None or not any(pending is order for pending in queue)
@@ -1052,7 +1173,7 @@ class Game:
                         self.promote_pawn(piece, "Q")
                     else:
                         self.promotion_queue.append(piece)
-                        self.paused = True
+                        self.set_paused(True, "promotion")
                         self.queue_drag = None
                         self.board_drag = None
                         self.log_open = False
@@ -1073,6 +1194,8 @@ class Game:
                 continue
             for target in targets:
                 self.projectiles.append(Projectile(piece, target))
+                if self.metrics is not None and not self.metrics.saved:
+                    self.metrics.shots[piece.side] += 1
             piece.cooldown = piece.fire_rate
 
     def update_projectiles(self, dt):
@@ -1101,6 +1224,9 @@ class Game:
                 self.play_sound("hit")
                 damage = self.board.projectile_damage(projectile.owner_kind,
                                                       projectile.damage, target)
+                if self.metrics is not None and not self.metrics.saved:
+                    self.metrics.hits[projectile.owner.side] += 1
+                    self.metrics.damage[projectile.owner.side] += min(target.hp, damage)
                 target.hp -= damage
                 target.flash = 0.16
                 for _ in range(5):
@@ -1111,7 +1237,7 @@ class Game:
                     col = max(0, min(BOARD_SIZE - 1, int((target.x - BOARD_X) // CELL)))
                     self.log_event(f"{self.describe_piece(projectile.owner)} abateu "
                                    f"{self.describe_piece(target)} em {self.square_name(row, col)}")
-                    self.remove_piece(target)
+                    self.remove_piece(target, cause="projectile", attacker=projectile)
                     shooter = projectile.owner
                     if shooter.alive and self.winner is None and self.auto_advance_enabled:
                         self.enqueue_capture_advance(shooter, (row, col))
@@ -1542,7 +1668,15 @@ class Game:
     def handle_events(self):
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
+                self.save_match_metrics("abandoned", "quit")
                 return False
+            if (event.type == pygame.MOUSEBUTTONDOWN and self.metrics is not None
+                    and not self.metrics.saved):
+                button = {1: "left", 2: "middle", 3: "right"}.get(event.button)
+                if button is not None:
+                    self.metrics.clicks[button] += 1
+                elif event.button not in (4, 5, 6, 7):
+                    self.metrics.clicks["other"] += 1
             if self.spell_setup:
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
@@ -1570,6 +1704,7 @@ class Game:
                     if event.key in keys:
                         self.choose_promotion(PROMOTION_KINDS[keys.index(event.key)])
                     elif event.key == pygame.K_ESCAPE:
+                        self.save_match_metrics("abandoned", "quit")
                         return False
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     for kind, rect in zip(PROMOTION_KINDS, PROMOTION_BOXES):
@@ -1587,6 +1722,7 @@ class Game:
                         self.spell_target = None
                         self.set_message("Magia cancelada.")
                         continue
+                    self.save_match_metrics("abandoned", "quit")
                     return False
                 if event.key == pygame.K_l:
                     self.log_open = not self.log_open
@@ -1605,6 +1741,7 @@ class Game:
                     if not self.paused or self.resume_from_king_alert():
                         self.paused = not self.paused
                 if event.key == pygame.K_r:
+                    self.save_match_metrics("abandoned", "restart")
                     self.__init__()
                 if (not self.log_open and self.winner is None
                         and event.key in (pygame.K_F1, pygame.K_F2, pygame.K_F3)):
@@ -2162,6 +2299,8 @@ class Game:
         while running:
             dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
             running = self.handle_events()
+            if not running:
+                break
             self.update(dt)
             self.draw()
         pygame.quit()

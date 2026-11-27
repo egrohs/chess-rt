@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import warnings
@@ -91,6 +92,12 @@ class PieceConfigTests(unittest.TestCase):
 
 class GameTestCase(unittest.TestCase):
     def setUp(self):
+        self.log_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.log_directory.cleanup)
+        self.log_path = Path(self.log_directory.name) / "matches.jsonl"
+        patcher = patch("chess_rt.MATCH_LOG_PATH", self.log_path)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.game = Game()
         self.game.board.pieces = []
         self.game.spell_setup = False
@@ -127,6 +134,87 @@ class GameTestCase(unittest.TestCase):
                                              buttons=(1, 0, 0)))
         pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=end))
         self.assertTrue(self.game.handle_events())
+
+
+class MatchMetricsTests(GameTestCase):
+    def test_pause_statistics_and_clicks_use_wall_time(self):
+        self.game.paused = True
+        with patch("chess_rt.time.monotonic", side_effect=[100, 103, 105, 109, 112, 114, 118]):
+            self.game.start_match()
+            self.game.paused = False
+            self.game.paused = True
+            self.game.paused = False
+            self.game.set_paused(True, "promotion")
+            pygame.event.clear()
+            pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1,
+                                                 pos=(0, 0)))
+            pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3,
+                                                 pos=(0, 0)))
+            pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=4,
+                                                 pos=(0, 0)))
+            self.game.handle_events()
+            self.game.save_match_metrics("abandoned", "quit")
+            self.game.save_match_metrics("abandoned", "quit")
+        records = [json.loads(line) for line in self.log_path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(records), 1)
+        record = records[0]
+        self.assertEqual(record["clicks"], {"left": 1, "middle": 0, "right": 1, "other": 0})
+        self.assertEqual(record["pause_count"], 3)
+        self.assertEqual([p["seconds"] for p in record["pauses"]], [3, 4, 2])
+        self.assertEqual([p["reason"] for p in record["pauses"]],
+                         ["initial", "manual", "promotion"])
+        self.assertEqual(record["pause_average_seconds"], 3)
+        self.assertEqual(record["pause_max_seconds"], 4)
+        self.assertEqual(record["wall_seconds"], 14)
+
+    def test_victory_persists_projectile_deaths_and_combat_stats(self):
+        self.game.start_match()
+        shooter = self.add("R", "white", 4, 0)
+        target = self.add("P", "black", 4, 3)
+        king = self.add("K", "black", 5, 0)
+        shooter.cooldown = 0
+        target.hp = 1
+        king.hp = 1
+        self.game.fire_weapons()
+        self.assertEqual(self.game.metrics.shots["white"], 2)
+        self.game.projectiles.sort(key=lambda shot: shot.target is king)
+        for shot in self.game.projectiles:
+            shot.x, shot.y = shot.target.x, shot.target.y
+        self.game.update_projectiles(.01)
+        record = json.loads(self.log_path.read_text(encoding="utf-8"))
+        self.assertEqual(record["result"], "victory")
+        self.assertEqual(record["end_reason"], "king_destroyed")
+        self.assertEqual(record["projectile_hits"]["white"], 2)
+        self.assertEqual(record["damage_dealt"]["white"], 2)
+        self.assertEqual([death["piece"] for death in record["deaths"]], ["P", "K"])
+        self.assertTrue(all(death["cause"] == "projectile"
+                            and death["attacker_piece"] == "R"
+                            for death in record["deaths"]))
+        self.assertEqual(record["surviving_pieces"], {"white": 1, "black": 0})
+        self.assertIn("Q", record["piece_stats"])
+
+    def test_quit_and_restart_save_once_and_setup_does_not_log(self):
+        self.game.start_match()
+        pygame.event.clear()
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r))
+        self.assertTrue(self.game.handle_events())
+        pygame.event.post(pygame.event.Event(pygame.QUIT))
+        self.assertFalse(self.game.handle_events())
+        records = [json.loads(line) for line in self.log_path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(records), 1)
+        self.assertEqual((records[0]["result"], records[0]["end_reason"]),
+                         ("abandoned", "restart"))
+
+    def test_failed_write_warns_and_can_be_retried(self):
+        self.game.start_match()
+        with patch("chess_rt.MATCH_LOG_PATH", self.log_path.parent):
+            with self.assertWarnsRegex(RuntimeWarning, "Nao foi possivel salvar metricas"):
+                self.game.save_match_metrics("victory", "king_destroyed")
+        self.assertFalse(self.game.metrics.saved)
+        self.game.save_match_metrics("abandoned", "quit")
+        self.assertTrue(self.game.metrics.saved)
+        self.assertEqual(json.loads(self.log_path.read_text(encoding="utf-8"))["result"],
+                         "victory")
 
 
 class SpellTests(GameTestCase):

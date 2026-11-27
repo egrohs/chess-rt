@@ -47,6 +47,8 @@ See the [English rules manual](MANUAL_EN.md) or the [Portuguese rules manual](MA
 
 The panel shows recent events; the complete log is available during and after the game. It is kept in memory and cleared on restart.
 
+Separate per-match balancing metrics are saved locally to `logs/matches.jsonl` on game end, restart, or exit. They include outcomes, clicks, pause timings, combat, movement, spell use, and configuration; see the manuals for details.
+
 Orders that cannot advance appear as **AGUARDA** (“waiting”), with their blocked time in game seconds. They remain in the queue until they can advance or are canceled.
 
 The files `move.mp3`, `arrow.mp3`, `capture.mp3`, and `Checkmate.mp3` are used respectively when a piece reaches the destination of a move order, a projectile hits a piece, a piece is defeated, and the game ends. Impacts blocked by armor also play a sound. If an audio file or device is unavailable, the game continues and displays a warning in the console; if the end-of-game sound cannot be loaded, the capture sound is used.
@@ -126,3 +128,12 @@ Ataque duplo: Em vez de escolher apenas um alvo e esperar o cooldown para o pró
 A armadura poderia "travar" o jogo levando a posições que ninguem leva dano. Talvez reduzir o dano para um minimo.
 
 Hoje rei em xeque deve mover, mas poderia ter outra opção de bloquear com uma peça, ou até deixar como está levando o dano. Poderia até ser uma config de inicio de jogo...
+
+Em media numa partida de chess, um player executa entre 2-5 taticas principais.
+Varias cartas de taticas e estrategias poderiam ser "passivas" para não sobrecarregar o player com decisões. Ex. Cravada (Pin): "Alvos atingidos por uma peça sua que também tenha o Rei ou Dama inimiga atrás na mesma linha perdem 50% da velocidade de movimento por 4s."
+Tb iluminar as peças que podem ser alvos da spell sselecionada.
+
+No deckbuild pre jogo, pra facilitar, Agrupe por Estilo de Jogo (3 slots com papéis fixos):
+Slot 1 (Abertura / Estrutura): Apenas cartas estratégicas passivas (ex: Fianchetto, Controle do Centro, Cadeia de Peões).
+Slot 2 (Tática / Golpe): Apenas cartas de intervenção ofensiva (ex: Ataque Descoberto, Garfo, Zugzwang).
+Slot 3 (Defesa / Emergência): Apenas cartas de sobrevivência (ex: Escudo, Profilaxia, Fortaleza).
