@@ -17,7 +17,7 @@ Before the game, choose up to three spell cards, each with one use. Diversion mo
 
 The pre-game menu also lets you disable automatic advance after a kill for both sides. It is enabled by default and resets to enabled when restarting.
 
-When the white king takes damage, the game pauses and clears White's pending orders. Prepare an escape or free a square if the king is surrounded, then press **Space**. Damage to the black king does not pause the game; the AI automatically prepares its response.
+When the white king takes damage and survives, the game pauses without clearing orders or interrupting moves. Press **Space** to resume, with or without issuing new orders. Each subsequent damaging hit pauses the game again. Damage to the black king does not pause the game; the AI automatically prepares its response.
 
 Kings only start moves to unattacked squares; an order waits if its destination comes under attack before execution. New threats do not interrupt moves already in progress, and projectiles already fired remain dangerous.
 
@@ -132,6 +132,8 @@ Hoje rei em xeque deve mover, mas poderia ter outra opção de bloquear com uma 
 Em media numa partida de chess, um player executa entre 2-5 taticas principais.
 Varias cartas de taticas e estrategias poderiam ser "passivas" para não sobrecarregar o player com decisões. Ex. Cravada (Pin): "Alvos atingidos por uma peça sua que também tenha o Rei ou Dama inimiga atrás na mesma linha perdem 50% da velocidade de movimento por 4s."
 Tb iluminar as peças que podem ser alvos da spell sselecionada.
+
+Roguelike, vai liberando novas cartas aos poucos.
 
 No deckbuild pre jogo, pra facilitar, Agrupe por Estilo de Jogo (3 slots com papéis fixos):
 Slot 1 (Abertura / Estrutura): Apenas cartas estratégicas passivas (ex: Fianchetto, Controle do Centro, Cadeia de Peões).

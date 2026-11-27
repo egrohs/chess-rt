@@ -25,13 +25,13 @@ Possible Diversion squares are shown in blue. Active effects appear as colored d
 
 Cards are configured in `assets/spells.csv`, loaded when the program starts. The columns are `id`, `name`, `description`, `duration` (game seconds), and `power`: for Shield, the fraction of damage reduced, between 0 and 1; for Haste, a positive speed multiplier; for Silence, 1; for Diversion, duration and power are both 0. All four IDs are required and their effects are implemented in code. A missing or invalid file prevents startup and reports the error.
 
-### King hit and escape
+### King hit
 
-When the white king survives a shot, the game pauses, displays an alert, and clears White's pending orders. Moves already started continue after resuming. The player must choose a free, available square for the white king and press **Space**. If the king is already moving to a square outside enemy lines of fire, that move counts as an escape; otherwise, it finishes before another response is requested.
+When the white king takes damage and survives a shot, the game pauses and displays an alert, preserving the order queue and moves already underway. The player can change or add orders normally, but need not move the king or take any action: **Space** resumes the game. Each subsequent damaging hit pauses the game again.
 
 When the black king survives a shot, the game **does not pause**. Black's pending orders are cleared and the AI automatically prepares an escape, prioritizing squares with fewer enemy lines of fire. If necessary, it first tries to free a square with another piece; if no option is available, it keeps trying while the game continues.
 
-If no square is available for the white king, an adjacent allied piece can be moved outside the king's neighborhood to make room. The game pauses again after that move to require an escape. If there is no escape or piece that can free a square, or allied moves are underway, you can resume with **Space**; if there is no alternative, the game continues at risk. Projectiles already fired continue pursuing their targets, including the king: an escape does not guarantee safety. There is no automatic checkmate; defeat occurs when the king's HP reaches zero.
+Projectiles already fired continue pursuing their targets, including the king: an escape does not guarantee safety. There is no automatic checkmate; defeat occurs when the king's HP reaches zero.
 
 ## Controls and interface
 
@@ -106,7 +106,7 @@ Threats are checked when castling starts, using the pieces' current physical pos
 
 ### Pawn promotion
 
-When a white pawn reaches the center of the last rank, the game pauses and presents a menu to choose a queen, rook, bishop, or knight. The choice resumes the game unless a response to an attack on the king is still mandatory. If more than one white pawn arrives at the same time, choose for each before resuming. The AI automatically promotes its pawns to queens.
+When a white pawn reaches the center of the last rank, the game pauses and presents a menu to choose a queen, rook, bishop, or knight. The choice resumes the game unless a king-damage alert is still active; in that case, press **Space** to resume. If more than one white pawn arrives at the same time, choose for each before resuming. The AI automatically promotes its pawns to queens.
 
 The promoted piece receives its new type's combat attributes, recovers all HP, and has its shot ready; the damage flash is also cleared. Promotion does not cancel projectiles in flight: they retain their original targets, damage, and colors. The piece still counts as having moved. Promotion is recorded in the log; pending orders for the piece remain subject to the new type's movement validation.
 
