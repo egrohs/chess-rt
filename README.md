@@ -23,7 +23,7 @@ Kings only start moves to unattacked squares; an order waits if its destination 
 
 Hover over a piece to see its estimated incoming damage per second, or point to a legal destination while selecting or dragging a white piece to estimate damage there. The estimate uses current firing lines, defenses and effects; it excludes projectiles in flight and future changes.
 
-Each stationary allied piece in an attacking position grants 13 armor; projectiles from attackers of lower value than the target ignore this protection. The king receives no armor but can defend other pieces; its value is 9999, and its attacks never damage defended pieces. Pieces have the same combat attributes but retain their chess values: pawn 1, knight and bishop 3, rook 5, and queen 9. Select a piece to see its armor and its defenders in blue.
+Each stationary allied piece in an attacking position grants 13 armor; a piece absolutely pinned to its king only defends along the pin line. Projectiles from attackers of lower value than the target ignore this protection. The king receives no armor but can defend other pieces; its value is 9999, and its attacks never damage defended pieces. Pieces have the same combat attributes but retain their chess values: pawn 1, knight and bishop 3, rook 5, and queen 9. Select a piece to see its armor and its defenders in blue.
 
 When a white pawn reaches the last rank, choose its promotion in the menu; play resumes after the choice. The AI promotes its pawns to queens. Promotion restores HP and readies the piece's shot, but does not cancel projectiles in flight.
 

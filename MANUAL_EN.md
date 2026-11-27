@@ -139,6 +139,8 @@ For rooks, bishops, and queens, the first piece encountered blocks the line: if 
 
 A stationary piece defends each ally on one of its attack squares, following the same line-of-sight and blocking rules as shots. **The king is the only piece that cannot be defended and never receives armor**, but it can defend its allies while stationary. Pawns defend only on forward diagonals; knights ignore obstacles. Moving pieces do not defend, just as they do not fire; a knight in mid-jump cannot be defended or block lines. Squares are determined by current physical positions, and defense is recalculated at impact.
 
+An absolutely pinned piece—one between its king and an enemy rook, bishop, or queen that would otherwise attack the king—provides armor only to allies on the line between the king and the pinning piece. This models whether it could capture on that square without exposing its king; the pin does not prevent it from firing or moving in this game. Relative pins against other pieces do not affect armor. Moving pieces can block or create pins according to their current positions, and a knight in mid-jump does not block the line.
+
 Each defender grants **13 armor**, reducing the damage of **each** incoming projectile to a minimum of zero. Armor is not consumed. When the attacker has a lower value than the target, its projectile ignores all armor and deals normal damage; for example, a bishop damages a defended queen.
 
 When a piece is selected, the panel shows its value and armor, and blue lines show its defenders. One defender cancels the damage of each 13-point projectile whose attacker has equal or greater value; additional defenders grant 13 more armor each. An impact that deals zero damage does not trigger the king-damage pause.

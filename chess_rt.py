@@ -490,12 +490,55 @@ class Board:
     def shot_targets(self, shooter):
         return [piece for piece in self.attack_line_pieces(shooter) if piece.side != shooter.side]
 
+    def absolute_pins(self, side):
+        pieces = self.living()
+        king = next((piece for piece in pieces
+                     if piece.side == side and piece.kind == "K"), None)
+        if king is None:
+            return {}
+        occupied = {}
+        for piece in pieces:
+            if piece is king or piece.is_airborne_knight():
+                continue
+            square = (int((piece.y - BOARD_Y) // CELL),
+                      int((piece.x - BOARD_X) // CELL))
+            occupied.setdefault(square, []).append(piece)
+        row = int((king.y - BOARD_Y) // CELL)
+        col = int((king.x - BOARD_X) // CELL)
+        pins = {}
+        for dr, dc in DIRECTIONS["Q"]:
+            candidate = None
+            ray = []
+            # Only the first ally followed by an opposing slider is absolutely pinned.
+            for step in range(1, BOARD_SIZE):
+                square = (row + dr * step, col + dc * step)
+                if not in_bounds(*square):
+                    break
+                ray.append(square)
+                occupants = occupied.get(square, [])
+                if not occupants:
+                    continue
+                if candidate is None and len(occupants) == 1 and occupants[0].side == side:
+                    candidate = occupants[0]
+                    continue
+                sliders = ("Q", "B") if dr and dc else ("Q", "R")
+                if (candidate is not None
+                        and any(piece.side != side and piece.kind in sliders
+                                for piece in occupants)):
+                    pins[candidate] = frozenset(ray)
+                break
+        return pins
+
     def defenders(self, target):
         if not target.alive or target.kind == "K" or target.is_airborne_knight():
             return []
+        pins = self.absolute_pins(target.side)
+        square = (int((target.y - BOARD_Y) // CELL),
+                  int((target.x - BOARD_X) // CELL))
         return [piece for piece in self.living()
                 if piece is not target and piece.side == target.side
-                and not piece.is_moving and target in self.attack_line_pieces(piece)]
+                and not piece.is_moving and target in self.attack_line_pieces(piece)
+                and (piece not in pins or square in pins[piece])]
 
     def armor(self, target):
         return len(self.defenders(target)) * ARMOR_PER_DEFENDER

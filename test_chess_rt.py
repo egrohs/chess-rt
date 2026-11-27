@@ -1452,6 +1452,95 @@ class BoardRulesTests(unittest.TestCase):
 
 
 class CombatTests(GameTestCase):
+    def test_absolute_pins_limit_defense_to_pin_line_for_both_sides(self):
+        for side in ("white", "black"):
+            for diagonal, pinner_kind in ((False, "R"), (False, "Q"),
+                                          (True, "B"), (True, "Q")):
+                with self.subTest(side=side, diagonal=diagonal, pinner=pinner_kind):
+                    self.game.board.pieces = []
+                    enemy = "black" if side == "white" else "white"
+                    self.add("K", side, 7, 7 if diagonal else 4)
+                    defender = self.add("Q", side, 5, 5 if diagonal else 4)
+                    pinner = self.add(pinner_kind, enemy, 0, 0 if diagonal else 4)
+                    target = self.add("R", side, 5, 6 if diagonal else 6)
+                    self.assertNotIn(defender, self.game.board.defenders(target))
+                    target.x, target.y = cell_center(4, 4)
+                    self.assertIn(defender, self.game.board.defenders(target))
+                    pinner.alive = False
+                    target.x, target.y = cell_center(5, 6)
+                    self.assertIn(defender, self.game.board.defenders(target))
+
+    def test_absolute_pin_uses_current_positions_and_respects_blockers(self):
+        king = self.add("K", "white", 7, 4)
+        defender = self.add("N", "white", 5, 4)
+        target = self.add("R", "white", 3, 5)
+        pinner = self.add("R", "black", 0, 4)
+        self.assertNotIn(defender, self.game.board.defenders(target))
+        pinner.x, pinner.y = cell_center(0, 3)
+        self.assertIn(defender, self.game.board.defenders(target))
+        pinner.x, pinner.y = cell_center(0, 4)
+        blocker = self.add("P", "black", 3, 4)
+        self.assertIn(defender, self.game.board.defenders(target))
+        blocker.alive = False
+        self.assertNotIn(defender, self.game.board.defenders(target))
+        king.x, king.y = cell_center(7, 3)
+        self.assertIn(defender, self.game.board.defenders(target))
+
+    def test_jumping_knight_does_not_block_pin_from_moving_slider(self):
+        self.add("K", "white", 7, 4)
+        defender = self.add("R", "white", 5, 4)
+        target = self.add("R", "white", 5, 6)
+        pinner = self.add("Q", "black", 0, 4)
+        pinner.is_moving = True
+        pinner.dest = (0, 5)
+        knight = self.add("N", "black", 3, 4)
+        self.assertIn(defender, self.game.board.defenders(target))
+        knight.is_moving = True
+        knight.dest = (5, 5)
+        knight.x += 1
+        self.assertTrue(knight.is_airborne_knight())
+        self.assertNotIn(defender, self.game.board.defenders(target))
+
+    def test_relative_pin_and_wrong_slider_do_not_limit_defense(self):
+        queen = self.add("Q", "white", 7, 4)
+        defender = self.add("R", "white", 5, 4)
+        target = self.add("R", "white", 5, 6)
+        pinner = self.add("R", "black", 0, 4)
+        self.assertIn(defender, self.game.board.defenders(target))
+        queen.alive = False
+        self.add("K", "white", 7, 4)
+        pinner.kind = "B"
+        self.assertIn(defender, self.game.board.defenders(target))
+
+    def test_pinned_defender_affects_impact_forecast_and_display(self):
+        self.add("K", "white", 7, 4)
+        defender = self.add("R", "white", 5, 4)
+        target = self.add("R", "white", 5, 6)
+        self.add("R", "black", 0, 4)
+        shooter = self.add("Q", "black", 4, 7)
+        board = self.game.board
+        self.assertEqual(board.armor(target), 0)
+        self.assertEqual(board.incoming_damage_rate(target), 13)
+        self.assertEqual(board.damage_rate_at(target, (4, 4)), 0)
+        self.assertEqual((target.x, target.y), cell_center(5, 6))
+        self.assertIn("Armadura: 0  |  Defensores: 0",
+                      self.game.piece_info_lines(target))
+        shot = Projectile(shooter, target)
+        shot.x, shot.y = target.x, target.y
+        self.game.projectiles = [shot]
+        self.game.update_projectiles(.01)
+        self.assertEqual(target.hp, target.max_hp - 13)
+        blocker = self.add("P", "white", 3, 4)
+        self.assertIn(defender, board.defenders(target))
+        self.assertEqual(board.incoming_damage_rate(target), 0)
+        shot = Projectile(shooter, target)
+        shot.x, shot.y = target.x, target.y
+        self.game.projectiles = [shot]
+        self.game.update_projectiles(.01)
+        self.assertEqual(target.hp, target.max_hp - 13)
+        blocker.alive = False
+        self.assertEqual(board.armor(target), 0)
+
     def test_defender_provides_13_armor_against_each_hit(self):
         shooter = self.add("R", "black", 0, 0)
         target = self.add("R", "white", 4, 4)
