@@ -192,6 +192,12 @@ def closest_direction(kind, side, dr, dc):
                / math.hypot(*direction))
 
 
+def initial_attack_direction(kind, side, col):
+    forward = -1 if side == "white" else 1
+    toward_center = (BOARD_SIZE - 1) / 2 - col
+    return closest_direction(kind, side, forward, toward_center / (BOARD_SIZE / 2))
+
+
 class Piece:
     def __init__(self, kind, side, row, col):
         self.kind = kind
@@ -214,10 +220,7 @@ class Piece:
         self.automatic_move = False
         self.sound_order = None
         self.effects = {}
-        forward = -1 if side == "white" else 1
-        toward_center = (BOARD_SIZE - 1) / 2 - col
-        self.attack_direction = closest_direction(kind, side, forward,
-                                                  toward_center / (BOARD_SIZE / 2))
+        self.attack_direction = initial_attack_direction(kind, side, col)
         self.manual_attack_direction = False
 
     def is_airborne_knight(self):
@@ -434,16 +437,9 @@ class Board:
     def move_piece(self, piece, destination, capture_destination=None):
         if not self.can_start_move(piece, destination, capture_destination):
             return False
-        if not piece.manual_attack_direction:
-            piece.attack_direction = closest_direction(piece.kind, piece.side,
-                                                       destination[0] - piece.row,
-                                                       destination[1] - piece.col)
         rook = self.castling_rook_for(piece, destination)
         if rook is not None:
             rook_destination = (piece.row, 5 if destination[1] == 6 else 3)
-            if not rook.manual_attack_direction:
-                rook.attack_direction = closest_direction(rook.kind, rook.side, 0,
-                                                          rook_destination[1] - rook.col)
             rook.dest = rook_destination
             rook.is_moving = True
             rook.has_moved = True
@@ -683,22 +679,28 @@ class Board:
         return total
 
     def damage_rate_at(self, piece, destination):
-        old = piece.row, piece.col, piece.x, piece.y, piece.is_moving
+        old = (piece.row, piece.col, piece.x, piece.y, piece.is_moving,
+               piece.attack_direction)
         rook = self.castling_rook_for(piece, destination)
         rook_old = None
         try:
             piece.row, piece.col = destination
             piece.x, piece.y = cell_center(*destination)
             piece.is_moving = False
+            if not piece.manual_attack_direction:
+                piece.attack_direction = initial_attack_direction(piece.kind, piece.side, piece.col)
             if rook is not None:
-                rook_old = rook.row, rook.col, rook.x, rook.y
+                rook_old = rook.row, rook.col, rook.x, rook.y, rook.attack_direction
                 rook.col = 5 if destination[1] == 6 else 3
                 rook.x, rook.y = cell_center(rook.row, rook.col)
+                if not rook.manual_attack_direction:
+                    rook.attack_direction = initial_attack_direction(rook.kind, rook.side, rook.col)
             return self.incoming_damage_rate(piece)
         finally:
-            piece.row, piece.col, piece.x, piece.y, piece.is_moving = old
+            (piece.row, piece.col, piece.x, piece.y, piece.is_moving,
+             piece.attack_direction) = old
             if rook_old is not None:
-                rook.row, rook.col, rook.x, rook.y = rook_old
+                rook.row, rook.col, rook.x, rook.y, rook.attack_direction = rook_old
 
 
 class MatchMetrics:
@@ -1317,6 +1319,9 @@ class Game:
                 piece.dest = None
                 piece.is_moving = False
                 piece.automatic_move = False
+                if not piece.manual_attack_direction:
+                    piece.attack_direction = initial_attack_direction(piece.kind, piece.side,
+                                                                       piece.col)
                 if piece.kind == "P" and piece.row == (0 if piece.side == "white" else 7):
                     if piece.side == "black":
                         self.promote_pawn(piece, "Q")

@@ -1635,13 +1635,39 @@ class DirectionalCombatTests(GameTestCase):
         self.assertEqual(shooter.attack_direction, (-1, 0))
         self.assertEqual(board.shot_targets(shooter), [blocked])
 
-    def test_movement_defaults_to_direction_but_manual_choice_persists(self):
+    def test_movement_reorients_at_arrival_and_manual_choice_persists(self):
+        for side, row, forward in (("white", 4, -1), ("black", 3, 1)):
+            with self.subTest(side=side):
+                self.game.board.pieces = []
+                bishop = self.add("B", side, row, 2)
+                self.assertEqual(bishop.attack_direction, (forward, 1))
+                self.assertTrue(self.game.board.move_piece(bishop, (row + 3 * forward, 5)))
+                self.assertEqual(bishop.attack_direction, (forward, 1))
+                self.game.update_pieces(4)
+                self.assertEqual(bishop.attack_direction, (forward, -1))
+                aim(bishop, row + 2 * forward, 6)
+                self.assertTrue(self.game.board.move_piece(bishop, (row + 2 * forward, 6)))
+                self.game.update_pieces(2)
+                self.assertEqual(bishop.attack_direction, (-forward, 1))
+                self.assertTrue(bishop.manual_attack_direction)
+
+    def test_automatic_direction_can_retarget_after_arrival(self):
         rook = self.add("R", "white", 4, 4)
+        enemy = self.add("P", "black", 4, 7)
         self.assertTrue(self.game.board.move_piece(rook, (4, 5)))
+        self.game.update(2)
+        self.assertEqual((rook.row, rook.col), (4, 5))
         self.assertEqual(rook.attack_direction, (0, 1))
-        self.game.update_pieces(2)
-        aim(rook, 3, 5)
-        self.assertTrue(self.game.board.move_piece(rook, (4, 6)))
+        self.assertEqual(self.game.board.shot_targets(rook), [enemy])
+
+    def test_castling_reorients_both_pieces_on_arrival(self):
+        king = self.add("K", "white", 7, 4)
+        rook = self.add("R", "white", 7, 7)
+        king.attack_direction = (0, 1)
+        rook.attack_direction = (0, -1)
+        self.assertTrue(self.game.board.move_piece(king, (7, 6)))
+        self.game.update_pieces(3)
+        self.assertEqual(king.attack_direction, (-1, -1))
         self.assertEqual(rook.attack_direction, (-1, 0))
 
     def test_drag_sets_direction_in_pause_and_a_restores_automatic(self):
